@@ -1,11 +1,12 @@
 {
-  "name": "titan-app",
+  "name": "astra-server",
   "version": "1.0.0",
   "main": "server.js",
-  "engines": { "node": "18.x" },
-  "scripts": { "start": "node server.js" },
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
-    "express": "^4.18.2",
+    "express": "^4.19.2",
     "cors": "^2.8.5"
   }
 }
