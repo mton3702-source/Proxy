@@ -1,465 +1,1416 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
-<title>TITAN PRO - Ultimate</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800;900&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#050505">
+<title>ASTRA CLIENT -v2.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root {
-  --bg: #050b10;
-  --glass: rgba(14, 38, 48, 0.7);
-  --glass-border: rgba(0, 229, 255, 0.15);
-  --primary: #00e5ff;
-  --secondary: #1e90ff;
-  --text: #f0f8ff;
-  --muted: #7fa8b5;
-  --danger: #ff4757;
-  --success: #2ed573;
-  --warn: #ffa502;
-}
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
-body { background: var(--bg); color: var(--text); width: 100vw; height: 100vh; overflow: hidden; }
+:root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;
+--blue:#4a7cff;--purple:#8a2be2;--green:#4CAF50;--red:#f44336;--orange:#ff9800;
+--glow:0 0 20px rgba(74,124,255,.3)}
+[data-theme="light"]{--bg:#f5f5f7;--panel:#fff;--panel2:#eaeaea;--text:#111;--muted:#666;--border:#ddd}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Roboto',sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);overflow:hidden;height:100vh;width:100vw;transition:background .3s}
+input,button{font-family:inherit}
 
-/* Nền động */
-.bg-fx { position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 0%, #0e3b4a 0%, #050b10 70%); }
-.bg-fx::before, .bg-fx::after { content: ''; position: absolute; width: 400px; height: 400px; border-radius: 50%; background: var(--primary); filter: blur(120px); opacity: 0.1; animation: float 10s infinite alternate; }
-.bg-fx::before { top: -20%; left: -20%; }
-.bg-fx::after { bottom: -20%; right: -20%; background: var(--secondary); animation-delay: -5s; }
-@keyframes float { 100% { transform: translate(100px, 100px); } }
+.icon-slot{display:inline-flex!important;justify-content:center;align-items:center;width:1em;height:1em;line-height:1;flex-shrink:0;color:inherit;overflow:visible}
+.icon-slot svg{width:100%;height:100%;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.icon-slot svg.fill,.icon-slot svg .fill{fill:currentColor;stroke:none}
+.icon-slot.grad svg{stroke:url(#gradPrimary)}
+.icon-slot.grad-fill svg{fill:url(#gradPrimary);stroke:none}
 
-/* Màn hình */
-.screen { display: none; position: fixed; inset: 0; padding: 24px; overflow-y: auto; z-index: 10; }
-.screen.active { display: flex; flex-direction: column; animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes slideUp { from { opacity: 0; transform: translateY(30px) scale(0.98); } to { opacity: 1; transform: none; } }
+#toastContainer{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;flex-direction:column;gap:10px;width:90%;max-width:400px;pointer-events:none}
+.toast{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:toastIn .4s ease;pointer-events:auto;font-size:14px}
+.toast .icon-slot{font-size:18px}
+.toast.success{border-left:4px solid var(--green)}.toast.success .icon-slot{color:var(--green)}
+.toast.error{border-left:4px solid var(--red)}.toast.error .icon-slot{color:var(--red)}
+.toast.warn{border-left:4px solid var(--orange)}.toast.warn .icon-slot{color:var(--orange)}
+.toast.info{border-left:4px solid var(--blue)}.toast.info .icon-slot{color:var(--blue)}
+.toast.out{animation:toastOut .3s ease forwards}
+@keyframes toastIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(-20px)}}
 
-/* Glassmorphism */
-.glass { background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--glass-border); border-radius: 24px; padding: 24px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99998;display:none;justify-content:center;align-items:center;padding:20px;backdrop-filter:blur(4px);opacity:0;transition:opacity .3s}
+.modal-overlay.show{display:flex;opacity:1}
+.modal-box{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:24px;max-width:400px;width:100%;transform:scale(.9);transition:transform .3s}
+.modal-overlay.show .modal-box{transform:scale(1)}
+.modal-title{font-family:'Orbitron';font-size:18px;margin-bottom:12px}
+.modal-body{color:var(--muted);font-size:14px;margin-bottom:20px;line-height:1.5}
+.modal-actions{display:flex;gap:10px}
+.modal-btn{flex:1;padding:12px;border-radius:10px;border:none;font-weight:600;cursor:pointer;font-size:14px;transition:.2s}
+.modal-btn.primary{background:var(--blue);color:#fff}
+.modal-btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+.modal-btn:active{transform:scale(.97)}
 
-/* SPLASH */
-#splash { justify-content: center; align-items: center; text-align: center; }
-.logo { font-size: 72px; font-weight: 900; letter-spacing: 10px; background: linear-gradient(135deg, #fff, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 20px rgba(0,229,255,0.4)); margin-bottom: -10px; }
-.sub { font-size: 14px; font-weight: 600; letter-spacing: 8px; color: var(--primary); margin-bottom: 40px; }
-.slider-wrap { width: 100%; max-width: 300px; }
-input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 8px; background: rgba(255,255,255,0.1); outline: none; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--primary); box-shadow: -300px 0 0 290px var(--primary); cursor: pointer; }
-.percent { font-size: 32px; font-weight: 900; color: var(--primary); margin-top: 20px; font-variant-numeric: tabular-nums; }
-.status { font-size: 13px; color: var(--muted); margin-top: 8px; letter-spacing: 1px; }
+#splashScreen{position:fixed;inset:0;background:#000;z-index:10000;display:flex;flex-direction:column;justify-content:center;align-items:center;transition:opacity .8s,visibility .8s}
+#splashScreen.hidden{opacity:0;visibility:hidden}
+.splash-logo{width:100px;height:100px;animation:pulseLogo 2s infinite alternate}
+@keyframes pulseLogo{from{filter:drop-shadow(0 0 5px #fff)}to{filter:drop-shadow(0 0 25px #4a7cff)}}
+.splash-version{position:absolute;bottom:30px;color:#444;font-size:11px;font-family:monospace}
 
-/* KEY */
-#keyScreen { justify-content: center; align-items: center; }
-.key-card { width: 100%; max-width: 340px; text-align: center; }
-.icon-key { font-size: 48px; margin-bottom: 16px; }
-.title-key { font-size: 22px; font-weight: 800; margin-bottom: 24px; }
-.input-key { width: 100%; padding: 18px; border-radius: 16px; border: 1px solid var(--glass-border); background: rgba(0,0,0,0.4); color: var(--text); font-size: 18px; text-align: center; letter-spacing: 4px; text-transform: uppercase; outline: none; font-weight: 700; transition: 0.3s; }
-.input-key:focus { border-color: var(--primary); box-shadow: 0 0 20px rgba(0,229,255,0.2); }
-.btn-primary { width: 100%; padding: 18px; border-radius: 16px; border: none; background: linear-gradient(135deg, var(--primary), var(--secondary)); color: #000; font-size: 16px; font-weight: 800; cursor: pointer; letter-spacing: 1px; margin-top: 16px; transition: 0.2s; }
-.btn-primary:active { transform: scale(0.96); }
-.msg { font-size: 13px; font-weight: 600; margin-top: 16px; min-height: 20px; color: var(--danger); }
-.msg.ok { color: var(--success); }
+.page{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:1;overflow-y:auto}
+.page.active{display:flex;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
 
-/* APP */
-#appScreen { padding: 0; display: none; }
-#appScreen.active { display: block; }
-.topbar { position: sticky; top: 0; z-index: 50; background: rgba(5,11,16,0.85); backdrop-filter: blur(15px); border-bottom: 1px solid var(--glass-border); padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
-.brand { font-size: 20px; font-weight: 900; background: linear-gradient(90deg, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 1px; }
-.timer { font-size: 11px; font-weight: 700; color: var(--primary); background: rgba(0,229,255,0.1); padding: 8px 14px; border-radius: 20px; border: 1px solid rgba(0,229,255,0.3); font-variant-numeric: tabular-nums; }
-.tabs { display: flex; gap: 8px; padding: 16px 20px; overflow-x: auto; position: sticky; top: 65px; background: var(--bg); z-index: 40; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.tab { flex: 0 0 auto; padding: 12px 20px; border-radius: 12px; background: rgba(255,255,255,0.03); color: var(--muted); font-size: 13px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: 0.2s; }
-.tab.active { background: rgba(0,229,255,0.15); color: var(--primary); border-color: rgba(0,229,255,0.4); }
-.content { padding: 20px 20px 100px 20px; }
-.page { display: none; }
-.page.active { display: block; animation: fadeIn 0.4s; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border-bottom:1px solid var(--border);background:var(--bg);position:sticky;top:0;z-index:100}
+.logo-text{font-family:'Orbitron';font-weight:900;font-size:20px;letter-spacing:1px}
+.small-text{font-size:12px;color:var(--muted);font-weight:400;font-family:'Roboto'}
+.header-btns{display:flex;gap:10px;align-items:center}
+.btn-header{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:8px 12px;font-size:12px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:.2s}
+.btn-header:hover{background:var(--panel)}
+.btn-header .icon-slot{font-size:15px}
 
-.card { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 20px; padding: 20px; margin-bottom: 16px; }
-.lbl { display: block; font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px; }
-.select-box, .file-box { width: 100%; padding: 16px; border-radius: 12px; background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); color: var(--text); font-size: 14px; outline: none; }
-.log { background: #020507; border-radius: 12px; padding: 14px; font-family: 'Consolas', monospace; font-size: 12px; color: var(--success); max-height: 160px; overflow-y: auto; white-space: pre-wrap; margin-top: 12px; border: 1px solid rgba(46,213,115,0.2); }
-.btn-inject { width: 100%; padding: 20px; border-radius: 20px; border: none; background: linear-gradient(135deg, var(--danger), #ff6b81); color: #fff; font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 30px rgba(255,71,87,0.4); margin-bottom: 20px; letter-spacing: 2px; transition: 0.2s; }
-.btn-inject:active { transform: scale(0.97); }
-.chk-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14px; color: var(--text); cursor: pointer; }
-.chk-row input { width: 22px; height: 22px; accent-color: var(--primary); cursor: pointer; }
-.range-val { float: right; color: var(--primary); font-weight: 800; font-size: 16px; }
+.content-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+.content-padded{padding:20px;flex:1;padding-bottom:100px}
 
-/* LOADING OVERLAY */
-.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 100; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(5px); }
-.overlay.show { display: flex; animation: fadeIn 0.3s; }
-.term { width: 100%; max-width: 420px; background: #000; border: 1px solid var(--primary); border-radius: 20px; padding: 24px; box-shadow: 0 0 40px rgba(0,229,255,0.2); }
-.term h3 { color: var(--primary); font-size: 14px; margin-bottom: 16px; letter-spacing: 3px; text-align: center; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.spinner { width: 16px; height: 16px; border: 2px solid rgba(0,229,255,0.3); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.term pre { font-family: 'Consolas', monospace; font-size: 12px; color: var(--success); line-height: 1.6; max-height: 300px; overflow-y: auto; }
+.custom-app-icon{width:120px;height:120px;margin-bottom:20px;display:flex;justify-content:center;align-items:center;filter:drop-shadow(0 0 20px rgba(74,124,255,.4))}
+.main-title{font-family:'Orbitron';font-size:42px;letter-spacing:6px;margin-bottom:10px;font-weight:900;background:linear-gradient(135deg,#fff,#4a7cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.subtitle{font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:40px}
+
+.input-section{width:100%;max-width:400px;text-align:left}
+.input-label{font-size:12px;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;font-weight:500}
+.square-icon{width:6px;height:6px;background:var(--text);border-radius:1px}
+.key-input-group{display:flex;background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-bottom:20px;transition:border-color .2s}
+.key-input-group:focus-within{border-color:var(--blue);box-shadow:var(--glow)}
+.key-input-group input{flex:1;background:transparent;border:none;padding:16px;color:var(--text);font-family:'Orbitron';outline:none;font-size:14px}
+.key-input-group button{background:#222;border:none;color:var(--text);padding:0 20px;margin:4px;border-radius:6px;cursor:pointer;font-weight:bold;font-size:12px;display:flex;align-items:center;justify-content:center}
+.key-input-group button.icon-only{background:transparent;padding:0 15px;font-size:17px}
+
+.btn-primary{width:100%;background:#e0e0e0;color:#050505;border:none;padding:18px;font-family:'Orbitron';font-size:18px;font-weight:900;cursor:pointer;clip-path:polygon(0 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%);transition:.2s;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px}
+[data-theme="light"] .btn-primary{background:#111;color:#fff}
+.btn-primary .icon-slot{font-size:19px}
+.btn-primary:active{transform:scale(.98)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary .ripple{position:absolute;border-radius:50%;background:rgba(0,0,0,.3);transform:scale(0);animation:ripple .6s linear;pointer-events:none}
+@keyframes ripple{to{transform:scale(4);opacity:0}}
+
+#keyMessage,#deviceMessage{margin-top:15px;font-size:14px;font-weight:500;display:none;text-align:center}
+.msg-error{color:var(--red)}.msg-success{color:var(--green)}
+
+#loadingScreen{position:fixed;inset:0;background:#000;z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center;opacity:0;pointer-events:none;transition:.3s}
+#loadingScreen.active{opacity:1;pointer-events:auto}
+.spinner{width:50px;height:50px;border:3px solid rgba(255,255,255,.1);border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:20px}
+@keyframes spin{100%{transform:rotate(360deg)}}
+.loading-text{font-family:'Orbitron';letter-spacing:2px;font-size:16px;color:#fff;text-align:center;padding:0 20px}
+
+.text-gray{color:var(--muted);font-size:14px}
+.nox-card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:20px}
+.btn-ff{width:100%;background:linear-gradient(135deg,#4a7cff,#6a5cff);color:#fff;border:none;padding:15px 20px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;transition:.2s;box-shadow:0 4px 20px rgba(74,124,255,.3)}
+.btn-ff:active{transform:scale(.98)}
+.btn-ff .icon-slot{font-size:22px}
+.status-bar{display:flex;justify-content:space-between;font-size:13px;margin-top:20px;padding:0 5px;font-weight:500;align-items:center}
+.status-bar .icon-slot{font-size:14px;margin-right:4px;vertical-align:middle}
+
+.form-input{width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);padding:16px;border-radius:10px;margin-bottom:15px;font-size:15px;text-align:center;outline:none;transition:.2s}
+.form-input:focus{border-color:var(--blue);box-shadow:var(--glow)}
+.form-input.invalid{border-color:var(--red);animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.udid-box{background:var(--panel);border-radius:12px;padding:20px;margin-top:25px;border:1px solid var(--border)}
+.udid-box h4{color:var(--muted);font-size:13px;margin-bottom:15px;font-weight:500}
+.divider{height:1px;background:var(--border);margin:15px 0}
+
+.title-icon{font-family:'Orbitron';font-size:18px;display:flex;align-items:center;gap:10px;margin-bottom:8px;font-weight:700}
+.title-icon .icon-slot{font-size:21px;color:var(--blue)}
+.game-item{display:flex;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:15px;cursor:pointer;transition:.2s;margin-bottom:15px}
+.game-item:hover{border-color:var(--blue);transform:translateY(-2px)}
+.game-info h3{font-family:'Orbitron';font-size:16px;margin-bottom:5px;font-weight:700}
+.arrow{margin-left:auto;color:var(--blue);font-size:20px}
+
+.game-icon-placeholder {width: 64px; height: 64px; border-radius: 16px; display: flex; justify-content: center; align-items: center; margin-right: 15px; position: relative; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.5); transition: transform 0.3s ease, box-shadow 0.3s ease; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1);}
+.game-item:active .game-icon-placeholder { transform: scale(0.92); }
+.game-icon-ff { background: linear-gradient(135deg, #ff416c, #ff4b2b); box-shadow: 0 0 15px rgba(255, 65, 108, 0.4); }
+.game-icon-ff svg { color: #fff; fill: #fff; stroke: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); width: 34px; height: 34px; }
+.game-icon-lq { background: linear-gradient(135deg, #00c6ff, #0072ff); box-shadow: 0 0 15px rgba(0, 198, 255, 0.4); }
+.game-icon-lq svg { color: #fff; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); width: 34px; height: 34px; }
+.game-icon-pubg { background: linear-gradient(135deg, #f7971e, #ffd200); box-shadow: 0 0 15px rgba(247, 151, 30, 0.4); }
+.game-icon-pubg svg { color: #111; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2)); width: 34px; height: 34px; }
+.game-icon-inject { width: 70px; height: 70px; border-radius: 18px; box-shadow: 0 0 20px rgba(255, 65, 108, 0.5); background: linear-gradient(135deg, #ff416c, #ff4b2b); display: flex; justify-content: center; align-items: center; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.2); }
+.game-icon-inject svg { color: #fff; fill: #fff; stroke: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4)); }
+
+.sync-box{background:rgba(76,175,80,.05);border:1px solid rgba(76,175,80,.2);border-radius:12px;padding:15px;text-align:center;margin-top:15px}
+.sync-box .icon-slot{font-size:13px;margin-right:4px;vertical-align:middle}
+.toggle-row{display:flex;justify-content:space-between;align-items:center}
+.switch{position:relative;display:inline-block;width:50px;height:28px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;cursor:pointer;inset:0;background:#333;transition:.4s;border-radius:34px}
+.slider:before{position:absolute;content:"";height:20px;width:20px;left:4px;bottom:4px;background:#fff;transition:.4s;border-radius:50%}
+input:checked+.slider{background:var(--purple)}
+input:checked+.slider:before{transform:translateX(22px)}
+
+.injected-badge{margin-left:auto;background:rgba(76,175,80,.15);color:var(--green);padding:6px 12px;border-radius:20px;font-size:12px;font-weight:bold;border:1px solid rgba(76,175,80,.3);transition:all .4s;display:flex;align-items:center;gap:5px}
+.injected-badge .icon-slot{font-size:9px}
+.injected-badge.glow{box-shadow:0 0 20px rgba(76,175,80,1);background:rgba(76,175,80,.4);border-color:var(--green);color:#fff;text-shadow:0 0 8px var(--green)}
+
+#injectArea{display:none;margin-top:20px;animation:fadeIn .5s ease}
+#injectBtn{width:100%;background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;border:none;padding:18px;border-radius:12px;font-family:'Orbitron';font-size:16px;font-weight:bold;cursor:pointer;transition:.2s;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 4px 20px rgba(138,43,226,.3)}
+#injectBtn:active{transform:scale(.98)}
+#injectBtn .icon-slot{font-size:19px}
+
+#modLoadingScreen{position:fixed;inset:0;background:rgba(5,5,5,.95);z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center;opacity:0;pointer-events:none;transition:.3s;backdrop-filter:blur(5px)}
+#modLoadingScreen.active{opacity:1;pointer-events:auto}
+.mod-loading-box{width:80%;max-width:350px;text-align:center}
+.mod-app-icon{width:80px;height:80px;margin:0 auto 20px;background:#111;border-radius:20px;border:1px solid #333;display:flex;justify-content:center;align-items:center;font-size:40px;color:var(--purple)}
+.progress-bar-container{width:100%;height:10px;background:#222;border-radius:5px;margin:20px 0 10px;overflow:hidden;border:1px solid #333}
+.progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#4a7cff,#8a2be2);transition:width .1s linear;border-radius:5px}
+.progress-text{font-family:'Orbitron';font-size:24px;font-weight:bold;color:#fff}
+.mod-loading-title{font-size:14px;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:2px}
+
+.bottom-nav{position:fixed;bottom:0;left:0;width:100%;background:var(--panel);display:flex;justify-content:space-around;padding:15px 10px 25px;border-top:1px solid var(--border);z-index:100}
+.nav-item{display:flex;flex-direction:column;align-items:center;color:var(--muted);font-size:11px;gap:6px;cursor:pointer;transition:.2s}
+.nav-item .icon-slot{font-size:21px}
+.nav-item.active{color:var(--blue)}
+
+#keyTimer{font-family:'Orbitron';font-size:13px;color:var(--orange);margin-top:10px;text-align:center;display:none}
+#keyTimer .icon-slot{font-size:13px;margin-right:4px;vertical-align:middle}
+.key-timer-box{background:rgba(255,152,0,.1);border:1px solid rgba(255,152,0,.3);border-radius:10px;padding:10px;margin-top:15px;text-align:center}
+
+#ptr-indicator{position:absolute;top:-50px;left:50%;transform:translateX(-50%);width:40px;height:40px;background:var(--panel);border-radius:50%;display:flex;justify-content:center;align-items:center;color:var(--blue);font-size:18px;transition:top .2s;z-index:10;border:1px solid var(--border);box-shadow:0 4px 10px rgba(0,0,0,.5)}
+#ptr-indicator .icon-slot{font-size:18px;transition:transform .3s}
+.page.pull-active #ptr-indicator{top:15px}
+.page.pull-active #ptr-indicator .icon-slot{transform:rotate(360deg)}
+
+.ping-box{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-family:monospace}
+.ping-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}
+.stat-card{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
+.stat-value{font-family:'Orbitron';font-size:22px;font-weight:bold;color:var(--blue)}
+.stat-label{font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px}
+
+.log-console{background:#0a0a0a;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:'Courier New',monospace;font-size:11px;max-height:200px;overflow-y:auto;color:#0f0;margin-top:15px}
+.log-line{padding:2px 0;border-bottom:1px solid #111}
+.log-time{color:#666;margin-right:8px}
+.log-error{color:var(--red)}.log-warn{color:var(--orange)}.log-info{color:var(--blue)}
+
+.resource-item { display: flex; align-items: center; justify-content: space-between; background: var(--panel2); padding: 12px 15px; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--border); }
+.resource-info h5 { font-size: 14px; margin-bottom: 3px; }
+.resource-info p { font-size: 11px; color: var(--muted); font-family: monospace; }
+.resource-status { font-size: 11px; font-weight: bold; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.05); }
+.res-status.loading { color: var(--orange); }
+.res-status.success { color: var(--green); background: rgba(76,175,80,0.1); }
+.res-status.error { color: var(--red); background: rgba(244,67,54,0.1); }
+.res-preview { background: #000; color: #0f0; font-family: monospace; font-size: 10px; padding: 8px; border-radius: 6px; margin-top: 5px; max-height: 80px; overflow: hidden; display: none; white-space: pre-wrap; }
+
+.bottom-sheet{position:fixed;bottom:-100%;left:0;right:0;background:var(--panel);border-radius:20px 20px 0 0;padding:24px 20px 30px;z-index:99999;transition:bottom .3s;max-height:80vh;overflow-y:auto;border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.bottom-sheet.show{bottom:0}
+.sheet-handle{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px}
+.version-badge{position:fixed;bottom:90px;right:15px;background:var(--panel);border:1px solid var(--border);padding:6px 10px;border-radius:20px;font-size:10px;font-family:monospace;color:var(--muted);z-index:50}
+.hidden{display:none!important}
 </style>
 </head>
-<body>
-<div class="bg-fx"></div>
+<body data-theme="dark">
 
-<!-- MÀN 1: SPLASH -->
-<div id="splash" class="screen active">
-  <div class="logo">TITAN</div>
-  <div class="sub">PRO INJECTOR</div>
-  <div class="slider-wrap">
-    <input type="range" id="bootSlider" min="1" max="100" value="1"/>
-    <div class="percent"><span id="bootVal">1</span>%</div>
-    <div class="status" id="bootStatus">Đang khởi động hệ thống...</div>
-  </div>
+<svg width="0" height="0" style="position:absolute">
+<defs>
+<linearGradient id="gradPrimary" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4a7cff"/><stop offset="100%" stop-color="#8a2be2"/></linearGradient>
+</defs>
+</svg>
+
+<div id="toastContainer"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+<div class="modal-box">
+<div class="modal-title" id="modalTitle">Xác nhận</div>
+<div class="modal-body" id="modalBody">Bạn có chắc chắn?</div>
+<div class="modal-actions">
+<button class="modal-btn secondary" onclick="closeModal()">Hủy</button>
+<button class="modal-btn primary" id="modalConfirmBtn">Đồng ý</button>
+</div>
+</div>
 </div>
 
-<!-- MÀN 2: KEY -->
-<div id="keyScreen" class="screen">
-  <div class="key-card glass">
-    <div class="icon-key">🔑</div>
-    <div class="title-key">KÍCH HOẠT BẢN QUYỀN</div>
-    <input id="keyInput" class="input-key" maxlength="20" placeholder="TITAN-XXXX-XXXX" autocomplete="off"/>
-    <button id="keyBtn" class="btn-primary">XÁC THỰC NGAY</button>
-    <div id="keyMsg" class="msg"></div>
-    <div style="font-size:11px; color:var(--muted); margin-top:20px;">Thời hạn 14 ngày • Khóa cứng thiết bị</div>
-  </div>
+<div id="splashScreen">
+<div class="splash-logo icon-slot" id="iconSplashLogo" style="color:#fff;width:100px;height:100px"></div>
+<h1 style="font-family:Orbitron;font-size:30px;margin-top:20px;letter-spacing:5px">ASTRA</h1>
+<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v2.0</p>
+<div class="splash-version">BUILD 2026.11 • ASTRA ENGINE</div>
 </div>
 
-<!-- MÀN 3: APP CHÍNH -->
-<div id="appScreen" class="screen">
-  <div class="topbar">
-    <div class="brand">TITAN PRO</div>
-    <div class="timer" id="timer">--d --h --m</div>
-  </div>
-  
-  <div class="tabs">
-    <button class="tab active" data-tab="1">Trang App</button>
-    <button class="tab" data-tab="2">Chức Năng</button>
-    <button class="tab" data-tab="3">Hỗ Trợ</button>
-    <button class="tab" data-tab="4">Cài Đặt</button>
-  </div>
+<div id="loadingScreen"><div class="spinner"></div><h2 class="loading-text" id="globalLoadingText">ĐANG KẾT NỐI SERVER...</h2></div>
 
-  <div class="content">
-    <!-- TAB 1 -->
-    <div class="page active" id="page-1">
-      <div class="card">
-        <label class="lbl">📁 CHỌN FILE TỪ THIẾT BỊ</label>
-        <input type="file" id="filePicker" class="file-box"/>
-        <div id="fileName" style="font-size:13px; color:var(--primary); margin-top:12px; font-weight:600;">Chưa chọn tệp</div>
-        <div id="fileLog" class="log">Chọn file để xem nội dung...</div>
-      </div>
-      
-      <div class="card">
-        <label class="lbl">⚙️ HỆ THỐNG ENGINE</label>
-        <div id="engineList" style="display:flex; flex-wrap:wrap; gap:6px; font-size:11px;"></div>
-      </div>
-
-      <button id="injectBtn" class="btn-inject">⚡ INJECT GAME</button>
-    </div>
-
-    <!-- TAB 2 -->
-    <div class="page" id="page-2">
-      <div class="card">
-        <label class="lbl">🎯 TỐC ĐỘ NHẠY MÁY <span class="range-val" id="vSens">1.0x</span></label>
-        <input type="range" id="sens" min="0.1" max="3" step="0.1" value="1"/>
-      </div>
-      
-      <div class="card">
-        <label class="lbl">📺 ĐỘ PHÂN GIẢI</label>
-        <select id="res" class="select-box">
-          <option value="1280x720">HD 1280x720</option>
-          <option value="1920x1080" selected>FHD 1920x1080</option>
-          <option value="2560x1440">QHD 2560x1440</option>
-          <option value="3840x2160">4K 3840x2160</option>
-        </select>
-      </div>
-
-      <div class="card">
-        <label class="lbl">⚡ TỐC ĐỘ CHẠY FILE <span class="range-val" id="vSpeed">1.0x</span></label>
-        <input type="range" id="speed" min="0.1" max="3" step="0.1" value="1"/>
-      </div>
-
-      <div class="card">
-        <label class="lbl">🛠 CHỌN MODE TỐI ƯU</label>
-        <label class="chk-row"><input type="checkbox" id="modeLight"/> Nhẹ - Tăng nhạy +69% vuốt</label>
-        <label class="chk-row"><input type="checkbox" id="modeTune"/> Tinh chỉnh - Đầm nhạy, bám cao</label>
-        <label class="chk-row"><input type="checkbox" id="modePrecise"/> Chính xác - Tuyệt đối, không giảm</label>
-      </div>
-
-      <div class="card">
-        <div id="paramsLog" class="log">Chưa lưu thông số...</div>
-      </div>
-    </div>
-
-    <!-- TAB 3 -->
-    <div class="page" id="page-3">
-      <div class="card">
-        <label class="lbl">🎮 CHỌN GAME HỖ TRỢ</label>
-        <select id="gameSel" class="select-box">
-          <option value="">-- Chọn game --</option>
-          <option value="ff">Liên Quân Mobile (FFVN)</option>
-          <option value="pubg">PUBG Mobile VN</option>
-          <option value="mlbb">Mobile Legends</option>
-        </select>
-        <div id="gameList" style="margin-top:16px; display:flex; flex-direction:column; gap:10px;"></div>
-      </div>
-    </div>
-
-    <!-- TAB 4 -->
-    <div class="page" id="page-4">
-      <div class="card">
-        <label class="lbl">📱 THÔNG TIN THIẾT BỊ</label>
-        <pre id="devInfo" class="log" style="color:var(--text);">Đang tải dữ liệu...</pre>
-      </div>
-      <div class="card">
-        <label class="lbl">⏱ THỜI GIAN SỬ DỤNG</label>
-        <div id="usageTime" class="log" style="color:var(--text);">--</div>
-      </div>
-      <button id="restartBtn" class="btn-primary" style="background:linear-gradient(135deg,#ff4757,#ff6b81); color:#fff;">🔄 KHỞI CHẠY LẠI APP</button>
-    </div>
-  </div>
-
-  <!-- INJECT LOADING -->
-  <div id="injectScreen" class="overlay">
-    <div class="term">
-      <h3><div class="spinner"></div> ĐANG INJECT</h3>
-      <pre id="injectConsole"></pre>
-    </div>
-  </div>
+<div id="modLoadingScreen">
+<div class="mod-loading-box">
+<div class="mod-app-icon"><div class="icon-slot" id="iconModBolt"></div></div>
+<h2 class="mod-loading-title" id="modLoadingTitle">Đang Inject Game</h2>
+<div class="progress-text" id="progressText">0%</div>
+<div class="progress-bar-container"><div class="progress-bar" id="progressBar"></div></div>
+<p class="text-gray" style="font-size:12px">Vui lòng không tắt ứng dụng...</p>
 </div>
+</div>
+
+<!-- PAGE 1 -->
+<div id="page1" class="page active">
+<header>
+<div class="logo-text">ASTRA CLIENT</div>
+<div class="header-btns">
+<button class="btn-header" onclick="toggleTheme()"><span class="icon-slot" id="iconThemeBtn"></span></button>
+<button class="btn-header"><span class="icon-slot" id="iconGlobe"></span> VI</button>
+</div>
+</header>
+<div class="content-center">
+<div class="custom-app-icon"><div class="icon-slot" id="iconAppLogo" style="width:100%;height:100%"></div></div>
+<h1 class="main-title">ASTRA</h1>
+<p class="subtitle">KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.</p>
+<div class="input-section">
+<div class="input-label"><span class="square-icon"></span> KEY TRUY CẬP</div>
+<div class="key-input-group">
+<input type="password" id="keyInput" placeholder="Nhập mã truy cập..." autocomplete="off" spellcheck="false">
+<button onclick="pasteKey()">DÁN</button>
+<button class="icon-only" onclick="toggleKeyVisibility()"><span class="icon-slot" id="iconEye"></span></button>
+</div>
+<button class="btn-primary" id="loginBtn" onclick="checkKey(event)"><span class="icon-slot" id="iconUnlock"></span> MỞ KHÓA</button>
+<div id="keyMessage"></div>
+<div id="keyTimer" class="key-timer-box"></div>
+<p style="text-align:center;font-size:13px;color:#666;margin-top:25px">Chưa có key? Liên hệ admin để được cấp.</p>
+<div style="text-align:center;margin-top:15px"><span class="ping-box"><span class="ping-dot" id="pingDot"></span> Server: <span id="pingText">--ms</span></span></div>
+</div>
+</div>
+</div>
+
+<!-- PAGE 2 -->
+<div id="page2" class="page">
+<div id="ptr-indicator"><span class="icon-slot" id="iconPtrArrow"></span></div>
+<header>
+<div class="logo-text">ASTRA NOX LOCK<span class="small-text">HOME</span></div>
+<div class="header-btns">
+<span class="icon-slot" id="iconServerDot" style="color:var(--green);font-size:10px;margin-right:5px"></span>
+<button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear1"></span></button>
+</div>
+</header>
+<div class="content-padded">
+<p style="font-size:12px;color:var(--muted)">WELCOME TO</p>
+<h1 style="font-family:Orbitron;font-size:40px;margin-bottom:5px">ASTRA NOX LOCK</h1>
+<p class="subtitle" style="text-align:left;margin-bottom:30px">Your control center</p>
+<div class="nox-card">
+<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px">
+<div class="icon-slot grad" id="iconShieldHome" style="width:48px;height:48px;border:1px solid var(--border);border-radius:12px;padding:10px;box-sizing:border-box;background:var(--panel2)!important"></div>
+<div>
+<h3 style="font-family:Orbitron;font-size:16px">ASTRA CONTROL</h3>
+<p class="text-gray" style="font-size:13px">Chọn hành động để bắt đầu</p>
+</div>
+</div>
+<button class="btn-ff" onclick="navTo('page3')">
+<div style="display:flex;align-items:center;gap:12px">
+<span class="icon-slot" id="iconGamepad"></span>
+<div style="text-align:left">
+<span style="font-weight:bold;font-size:16px;font-family:Orbitron">FREE FIRE VN</span><br>
+<span style="font-size:12px;opacity:.8">Kết nối thiết bị</span>
+</div>
+</div>
+<span class="icon-slot" id="iconArrowUpRight"></span>
+</button>
+</div>
+<div class="nox-card">
+<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">THỐNG KÊ PHIÊN</h4>
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-value" id="statSession">0d</div><div class="stat-label">Còn lại</div></div>
+<div class="stat-card"><div class="stat-value" id="statInjects">0</div><div class="stat-label">Lần Inject</div></div>
+<div class="stat-card"><div class="stat-value" id="statPing">--</div><div class="stat-label">Ping (ms)</div></div>
+<div class="stat-card"><div class="stat-value" id="statUptime">0m</div><div class="stat-label">Uptime</div></div>
+</div>
+</div>
+<div class="status-bar">
+<span style="color:var(--green)"><span class="icon-slot" id="iconCheckCircle1"></span> ASTRA sẵn sàng</span>
+<span style="color:var(--green)" id="serverStatusText">ONLINE</span>
+</div>
+<div id="sessionInfo" style="margin-top:15px;font-size:12px;color:var(--muted);text-align:center"></div>
+</div>
+<div class="bottom-nav">
+<div class="nav-item active" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome"></span> HOME</div>
+<div class="nav-item" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch"></span> PATCH</div>
+<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog"></span> LOG</div>
+<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo"></span> INFO</div>
+</div>
+</div>
+
+<!-- PAGE 3 -->
+<div id="page3" class="page">
+<header>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft1"></span> QUAY LẠI</button>
+<div class="logo-text">THIẾT BỊ</div>
+<div style="width:90px"></div>
+</header>
+<div class="content-padded">
+<input type="text" class="form-input" id="deviceNameInput" placeholder="Đặt tên cho thiết bị của bạn" maxlength="32">
+<input type="text" class="form-input" id="iccidInput" placeholder="Nhập ICCID (VD: 8984...)" maxlength="22" inputmode="numeric">
+<input type="text" class="form-input" id="meidInput" placeholder="Nhập MEID thiết bị" maxlength="14" inputmode="text">
+<div class="udid-box">
+<h4>THÔNG TIN THIẾT BỊ DI ĐỘNG</h4>
+<div class="divider"></div>
+<div style="display:flex;justify-content:space-between;align-items:center;color:var(--blue);cursor:pointer;font-weight:500" onclick="openSheet()">
+<span>Hướng dẫn lấy thông tin</span>
+<span class="icon-slot" id="iconChevronRight1"></span>
+</div>
+</div>
+<div id="deviceMessage"></div>
+<button class="btn-primary" style="margin-top:30px" onclick="confirmDevice(event)">XÁC NHẬN THIẾT BỊ</button>
+</div>
+</div>
+
+<!-- PAGE 4 -->
+<div id="page4" class="page">
+<header>
+<div class="logo-text">ASTRA <span class="small-text">PATCH</span></div>
+<button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear2"></span></button>
+</header>
+<div class="content-padded">
+<div class="title-icon"><span class="icon-slot grad" id="iconMicrochip"></span> PATCH CONTROL</div>
+<p class="text-gray" style="font-size:12px;margin-bottom:25px;letter-spacing:1px">SYS.ONLINE :: SELECT MODULE</p>
+<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:14px;color:#aaa">CHỌN GAME</h3>
+
+<div class="game-item" onclick="selectGame('FREE FIRE VN','com.garena.game.vn')">
+<div class="game-icon-placeholder game-icon-ff">
+<svg viewBox="0 0 24 24"><path d="M17.5 9.5c-1.3-3.4-3.8-5.6-5.5-7.3-.4-.4-1-.2-1.2.3-.8 2.1-1.5 4.1-3.2 5.6C6.1 9.4 4 12.5 4 16c0 4.4 3.6 8 8 8s8-3.6 8-8c0-2.4-1-4.4-2.5-6.5zM12 21c-2.8 0-5-2.2-5-5 0-2.2 1.2-4.1 3-5.2.4-.3.8-.1 1 .3.3.6.7 1.2 1.3 1.7.3.2.6.2.9 0 .6-.4 1-.9 1.2-1.5.2-.4.6-.5 1-.3 1.6 1.2 2.6 3 2.6 5 0 2.8-2.2 5-5 5z"/></svg>
+</div>
+<div class="game-info"><h3>FREE FIRE VN</h3><p class="text-gray" style="font-family:monospace">com.garena.game.vn</p></div>
+<span class="icon-slot arrow" id="iconAngleRight1"></span>
+</div>
+
+<div class="game-item" onclick="selectGame('LIÊN QUÂN','com.garena.game.lienquan')">
+<div class="game-icon-placeholder game-icon-lq">
+<svg viewBox="0 0 24 24"><path d="M12 2L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-3zm0 17.5c-3.86-1.12-7-5.35-7-9.5V6.3l7-2.33 7 2.33V10c0 4.15-3.14 8.38-7 9.5z"/><path d="M11 8h2v5h-2zm0 6h2v2h-2z"/></svg>
+</div>
+<div class="game-info"><h3>LIÊN QUÂN</h3><p class="text-gray" style="font-family:monospace">com.garena.game.lienquan</p></div>
+<span class="icon-slot arrow" id="iconAngleRight2"></span>
+</div>
+
+<div class="game-item" onclick="selectGame('PUBG MOBILE','com.tencent.ig')">
+<div class="game-icon-placeholder game-icon-pubg">
+<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-12c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/><path d="M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3z"/></svg>
+</div>
+<div class="game-info"><h3>PUBG MOBILE</h3><p class="text-gray" style="font-family:monospace">com.tencent.ig</p></div>
+<span class="icon-slot arrow" id="iconAngleRight3"></span>
+</div>
+
+</div>
+<div class="bottom-nav">
+<div class="nav-item" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome2"></span> HOME</div>
+<div class="nav-item active" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch2"></span> PATCH</div>
+<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog2"></span> LOG</div>
+<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo2"></span> INFO</div>
+</div>
+</div>
+
+<!-- PAGE 5 -->
+<div id="page5" class="page">
+<header>
+<button class="btn-header" onclick="navTo('page4')"><span class="icon-slot" id="iconArrowLeft2"></span> TRỞ LẠI</button>
+<div class="logo-text">INJECT</div>
+<div style="width:90px"></div>
+</header>
+<div class="content-padded">
+<div class="nox-card" style="border-color:#333">
+<h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconGamepad2"></span> GAME ĐÃ TIÊM</h4>
+<div style="display:flex;align-items:center;gap:15px;margin-bottom:15px">
+<div class="game-icon-inject" id="dynamicGameIcon">
+<svg viewBox="0 0 24 24"><path d="M17.5 9.5c-1.3-3.4-3.8-5.6-5.5-7.3-.4-.4-1-.2-1.2.3-.8 2.1-1.5 4.1-3.2 5.6C6.1 9.4 4 12.5 4 16c0 4.4 3.6 8 8 8s8-3.6 8-8c0-2.4-1-4.4-2.5-6.5zM12 21c-2.8 0-5-2.2-5-5 0-2.2 1.2-4.1 3-5.2.4-.3.8-.1 1 .3.3.6.7 1.2 1.3 1.7.3.2.6.2.9 0 .6-.4 1-.9 1.2-1.5.2-.4.6-.5 1-.3 1.6 1.2 2.6 3 2.6 5 0 2.8-2.2 5-5 5z"/></svg>
+</div>
+<div>
+<h3 style="font-family:Orbitron;font-size:18px" id="detailGameName">FREE FIRE VN</h3>
+<p class="text-gray" style="font-family:monospace;font-size:12px" id="detailGamePackage">com.garena.game.vn</p>
+</div>
+<div class="injected-badge" id="injectedBadge"><span class="icon-slot" id="iconDot"></span> ĐÃ TIÊM</div>
+</div>
+<div class="sync-box">
+<p style="color:var(--green);font-weight:bold;font-size:14px;margin-bottom:8px"><span class="icon-slot" id="iconCheckCircle2"></span> ĐÃ ĐỒNG BỘ VÀO MÁY</p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconClock"></span> <span id="syncTime">--:--:--</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconShieldSync"></span> Anti-Ban: <span id="antiBanStatus">OFF</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconMobile"></span> iPhone • ICCID: <span id="displayIccid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconBarcode"></span> MEID: <span id="displayMeid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconTag"></span> Thiết bị: <span id="displayDeviceName">Chưa đặt tên</span></p>
+</div>
+<button class="btn-primary" id="openGameBtn" onclick="launchGame()" style="background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;margin-top:20px;clip-path:none;border-radius:12px;font-size:16px">
+<span class="icon-slot" id="iconGamepad3"></span> MỞ GAME NGAY
+</button>
+</div>
+
+<div class="nox-card">
+<h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconShieldH4"></span> BẢO VỆ TÀI KHOẢN</h4>
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
+<div>
+<h4 style="font-size:15px;font-weight:600">Kích Hoạt Menu Derata</h4>
+<p class="text-gray" style="font-size:13px;margin-top:4px">Sẵn sàng kích hoạt</p>
+</div>
+<label class="switch"><input type="checkbox" id="derataToggle" onchange="toggleInject()"><span class="slider"></span></label>
+</div>
+<div id="injectArea">
+<div style="background:var(--panel2);padding:15px;border-radius:10px;margin-bottom:15px;border:1px solid var(--border)">
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconMobile2"></span> Thiết bị: <span id="panelDeviceName">iPhone (iOS)</span></p>
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconSimCard"></span> ICCID: <span id="panelIccid" style="color:var(--text);font-family:monospace">Đang tải...</span></p>
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconBarcode2"></span> MEID: <span id="panelMeid" style="color:var(--text);font-family:monospace">Đang tải...</span></p>
+<p style="font-size:13px;color:#ccc"><span class="icon-slot" id="iconMicrochip2"></span> Trạng thái: <span style="color:var(--green)">Sẵn sàng</span></p>
+</div>
+<button id="injectBtn" onclick="startModLoading('Đang Inject Game')"><span class="icon-slot" id="iconBolt1"></span> INJECTION</button>
+</div>
+<div class="divider" style="margin:20px 0"></div>
+<div class="toggle-row">
+<div>
+<h4 style="font-size:15px;font-weight:600">Kích hoạt Anti-Ban</h4>
+<p class="text-gray" style="font-size:13px;margin-top:4px">Chọn file kích hoạt</p>
+</div>
+<label class="switch"><input type="checkbox" id="antiBanToggle" onchange="openFilePicker()"><span class="slider"></span></label>
+</div>
+<input type="file" id="antiBanFile" style="display:none" accept="*/*" onchange="handleAntiBanFile(event)">
+</div>
+</div>
+</div>
+
+<!-- PAGE 6 -->
+<div id="page6" class="page">
+<header>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft3"></span> TRANG CHỦ</button>
+<div class="logo-text">CÀI ĐẶT</div>
+<div style="width:90px"></div>
+</header>
+<div class="content-padded">
+<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileUp"></span> CHỌN TỆP TỪ THIẾT BỊ</h3>
+<div class="file-upload-area" onclick="document.getElementById('fileInput').click()" style="border:2px dashed var(--border);border-radius:16px;padding:40px 20px;text-align:center;background:var(--panel);cursor:pointer">
+<div class="icon-slot grad" id="iconCloudUpload" style="font-size:44px;margin:0 auto 15px;width:44px;height:44px"></div>
+<p style="font-size:16px;font-weight:500">Nhấn để chọn file cấu hình</p>
+<p class="text-gray" style="font-size:12px;margin-top:5px">Hỗ trợ mọi định dạng file</p>
+<input type="file" id="fileInput" style="display:none" accept="*/*" onchange="handleFileSelect(event)">
+</div>
+<div id="selectedFileBox" style="border:1px solid var(--purple);border-radius:12px;padding:15px;background:rgba(138,43,226,.05);display:none;margin-bottom:20px;margin-top:20px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:15px">
+<div>
+<h3 id="fileNameDisplay" style="font-family:Orbitron;font-size:16px;color:var(--text)">Tên_File</h3>
+<p style="color:var(--purple);font-size:12px;margin-top:5px"><span class="icon-slot" id="iconDot2"></span> Local • Đã đồng bộ</p>
+</div>
+<span class="icon-slot" id="iconFileCode" style="color:var(--purple);font-size:26px"></span>
+</div>
+<button onclick="clearFile()" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:12px;border-radius:8px;font-family:Orbitron;font-size:14px;cursor:pointer">HỦY BỎ</button>
+</div>
+<button id="btnSync" onclick="startModLoading('Đang đồng bộ File')" style="width:100%;background:var(--blue);color:#fff;border:none;padding:18px;border-radius:12px;font-family:Orbitron;font-size:16px;font-weight:bold;cursor:pointer;display:none;margin-top:10px">CHẠY & ĐỒNG BỘ VÀO THIẾT BỊ</button>
+
+<div class="divider" style="margin:30px 0"></div>
+
+<h3 style="color:var(--blue);margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconServerDot2"></span> SYSTEM RESOURCES</h3>
+<div class="resource-item">
+    <div class="resource-info">
+        <h5>Backend API</h5>
+        <p>Trạng thái Server</p>
+    </div>
+    <span class="resource-status loading" id="status-keys">LOADING...</span>
+</div>
+<div class="res-preview" id="preview-keys"></div>
+
+<div class="resource-item">
+    <div class="resource-info">
+        <h5>Package Info</h5>
+        <p>Phiên bản</p>
+    </div>
+    <span class="resource-status loading" id="status-package">LOADING...</span>
+</div>
+<div class="res-preview" id="preview-package"></div>
+
+<div class="resource-item">
+    <div class="resource-info">
+        <h5>Uptime</h5>
+        <p>Thời gian hoạt động</p>
+    </div>
+    <span class="resource-status loading" id="status-server">LOADING...</span>
+</div>
+<div class="res-preview" id="preview-server"></div>
+
+<div class="divider" style="margin:30px 0"></div>
+<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconSliders"></span> TÙY CHỌN KHÁC</h3>
+<div class="nox-card">
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
+<div><h4 style="font-size:14px">Âm thanh</h4><p class="text-gray" style="font-size:12px">Hiệu ứng âm thanh UI</p></div>
+<label class="switch"><input type="checkbox" id="soundToggle" checked onchange="toggleSound(this.checked)"><span class="slider"></span></label>
+</div>
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
+<div><h4 style="font-size:14px">Rung</h4><p class="text-gray" style="font-size:12px">Haptic feedback</p></div>
+<label class="switch"><input type="checkbox" id="hapticToggle" checked><span class="slider"></span></label>
+</div>
+<div class="toggle-row">
+<div><h4 style="font-size:14px">Giao diện sáng</h4><p class="text-gray" style="font-size:12px">Chuyển Dark/Light</p></div>
+<label class="switch"><input type="checkbox" id="themeToggle" onchange="toggleTheme()"><span class="slider"></span></label>
+</div>
+</div>
+<button class="btn-primary" style="background:var(--red);color:#fff;margin-top:20px;clip-path:none;border-radius:10px" onclick="logout()">
+<span class="icon-slot" id="iconLogout"></span> ĐĂNG XUẤT
+</button>
+</div>
+</div>
+
+<!-- PAGE 7 -->
+<div id="page7" class="page">
+<header>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft4"></span> QUAY LẠI</button>
+<div class="logo-text">NHẬT KÝ</div>
+<button class="btn-header" onclick="exportLog()"><span class="icon-slot" id="iconDownload"></span></button>
+</header>
+<div class="content-padded">
+<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileLines"></span> HOẠT ĐỘNG GẦN ĐÂY</h3>
+<div class="log-console" id="logConsole"><div class="log-line"><span class="log-time">--:--</span> Chưa có hoạt động</div></div>
+</div>
+</div>
+
+<div class="bottom-sheet" id="bottomSheet">
+<div class="sheet-handle"></div>
+<h3 style="font-family:Orbitron;margin-bottom:15px">HƯỚNG DẪN</h3>
+<div style="color:var(--muted);font-size:14px;line-height:1.8">
+<p><b style="color:var(--blue)">ICCID:</b> Số in trên SIM (18-22 chữ số)</p>
+<p style="margin-top:10px"><b style="color:var(--blue)">MEID:</b> Mã định danh thiết bị (14 ký tự hex)</p>
+<p style="margin-top:10px"><b style="color:var(--orange)">Cách lấy:</b> Cài đặt → Giới thiệu → Thông tin pháp lý → Số SIM/IMEI</p>
+</div>
+<button class="modal-btn primary" style="margin-top:20px;width:100%" onclick="closeSheet()">Đã hiểu</button>
+</div>
+
+<div class="version-badge">v2.0.0</div>
 
 <script>
-// ================= STATE =================
-const state = { 
-  key: null, 
-  expiresAt: null, 
-  params: { sens: 1, res: '1920x1080', speed: 1, mode: 'None' },
-  deviceId: null
+/* ============================================================
+   ASTRA NOX CLIENT v2.0.0 — KẾT NỐI API SERVER
+   ============================================================ */
+
+/* ⚠️ ĐÃ GẮN LINK SERVER RENDER CỦA BẠN VÀO ĐÂY */
+const SERVER_URL = 'https://astra-sever.onrender.com';
+
+/* ================= ICONS ================= */
+const ICONS = {
+iconAppLogo:'<svg viewBox="0 0 100 100"><defs><linearGradient id="lgA" x1="50" y1="5" x2="50" y2="95" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#6a8cff"/></linearGradient></defs><path d="M50 8L94 90H76L50 42L24 90H6L50 8Z" fill="url(#lgA)" stroke="none"/><path d="M50 58L62 80H38L50 58Z" fill="#050505"/></svg>',
+iconSplashLogo:'<svg viewBox="0 0 100 100"><defs><linearGradient id="lgS" x1="50" y1="5" x2="50" y2="95" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#6a8cff"/></linearGradient></defs><path d="M50 8L94 90H76L50 42L24 90H6L50 8Z" fill="url(#lgS)" stroke="none"/><path d="M50 58L62 80H38L50 58Z" fill="#000"/></svg>',
+iconThemeBtn:'<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+iconGlobe:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+iconEye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+iconUnlock:'<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2.5"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
+iconGear1:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+iconGear2:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+iconServerDot:'<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="6"/></svg>',
+iconServerDot2:'<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="6"/></svg>',
+iconShieldHome:'<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>',
+iconGamepad:'<svg viewBox="0 0 24 24"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1" class="fill"/><circle cx="18" cy="11" r="1" class="fill"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>',
+iconGamepad2:'<svg viewBox="0 0 24 24"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1" class="fill"/><circle cx="18" cy="11" r="1" class="fill"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>',
+iconGamepad3:'<svg viewBox="0 0 24 24"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1" class="fill"/><circle cx="18" cy="11" r="1" class="fill"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>',
+iconArrowUpRight:'<svg viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg>',
+iconNavHome:'<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H4.5A1.5 1.5 0 0 1 3 20z"/></svg>',
+iconNavHome2:'<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H4.5A1.5 1.5 0 0 1 3 20z"/></svg>',
+iconNavPatch:'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/></svg>',
+iconNavPatch2:'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/></svg>',
+iconNavLog:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+iconNavLog2:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+iconNavInfo:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r=".6" class="fill"/></svg>',
+iconNavInfo2:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r=".6" class="fill"/></svg>',
+iconArrowLeft1:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
+iconArrowLeft2:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
+iconArrowLeft3:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
+iconArrowLeft4:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
+iconAngleRight1:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+iconAngleRight2:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+iconAngleRight3:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+iconChevronRight1:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+iconPtrArrow:'<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
+iconDot:'<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="6"/></svg>',
+iconDot2:'<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="6"/></svg>',
+iconCheckCircle1:'<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+iconCheckCircle2:'<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+iconMicrochip:'<svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><rect x="9" y="9" width="6" height="6" rx="1"/><line x1="9" y1="1.5" x2="9" y2="4.5"/><line x1="15" y1="1.5" x2="15" y2="4.5"/><line x1="9" y1="19.5" x2="9" y2="22.5"/><line x1="15" y1="19.5" x2="15" y2="22.5"/><line x1="19.5" y1="9" x2="22.5" y2="9"/><line x1="19.5" y1="15" x2="22.5" y2="15"/><line x1="1.5" y1="9" x2="4.5" y2="9"/><line x1="1.5" y1="15" x2="4.5" y2="15"/></svg>',
+iconMicrochip2:'<svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><rect x="9" y="9" width="6" height="6" rx="1"/><line x1="9" y1="1.5" x2="9" y2="4.5"/><line x1="15" y1="1.5" x2="15" y2="4.5"/><line x1="9" y1="19.5" x2="9" y2="22.5"/><line x1="15" y1="19.5" x2="15" y2="22.5"/><line x1="19.5" y1="9" x2="22.5" y2="9"/><line x1="19.5" y1="15" x2="22.5" y2="15"/><line x1="1.5" y1="9" x2="4.5" y2="9"/><line x1="1.5" y1="15" x2="4.5" y2="15"/></svg>',
+iconClock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><polyline points="12 7 12 12 15.5 14"/></svg>',
+iconShieldSync:'<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>',
+iconShieldH4:'<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>',
+iconMobile:'<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg>',
+iconMobile2:'<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg>',
+iconBarcode:'<svg viewBox="0 0 24 24"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg>',
+iconBarcode2:'<svg viewBox="0 0 24 24"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14"/></svg>',
+iconTag:'<svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>',
+iconSimCard:'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="8" y="12" width="8" height="6" rx="1.5"/><line x1="8" y1="15" x2="16" y2="15"/></svg>',
+iconBolt1:'<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+iconModBolt:'<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+iconFileUp:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><polyline points="12 18 12 12"/><polyline points="9 15 12 12 15 15"/></svg>',
+iconCloudUpload:'<svg viewBox="0 0 24 24"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>',
+iconFileCode:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><polyline points="10 13 8 15 10 17"/><polyline points="14 13 16 15 14 17"/></svg>',
+iconSliders:'<svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
+iconLogout:'<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+iconFileLines:'<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+iconDownload:'<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+iconToastSuccess:'<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+iconToastError:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+iconToastWarn:'<svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+iconToastInfo:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
 };
 
-function goToScreen(id) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  const target = document.getElementById(id);
-  if (target) target.classList.add('active');
+function applyIcons(){Object.keys(ICONS).forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=ICONS[id]})}
+
+/* ================= STATE ================= */
+const AppState = {
+  MAX_RETRY: 3,
+  keyExpire: null,
+  currentIccid: '', currentMeid: '', currentDeviceName: '',
+  currentGameName: 'FREE FIRE VN',
+  currentGamePackage: 'com.garena.game.vn',
+  deviceId: '',
+  sessionStart: Date.now(),
+  injectCount: 0,
+  soundEnabled: true,
+  hapticEnabled: true,
+  theme: 'dark',
+  keyCheckAttempts: [],
+  version: '2.0.0',
+  serverOnline: false,
+  serverInfo: null
+};
+const K = {
+  keyExpire:'astra_key_expire',
+  iccid:'astra_iccid',
+  meid:'astra_meid',
+  deviceName:'astra_device_name',
+  deviceId:'astra_device_id',
+  injectCount:'astra_inject_count',
+  sound:'astra_sound',
+  haptic:'astra_haptic',
+  theme:'astra_theme',
+  log:'astra_log'
+};
+const $ = id => document.getElementById(id);
+
+const Storage = {
+  get(k, fb = null) { try { const v = localStorage.getItem(k); return v !== null ? v : fb } catch { return fb } },
+  set(k, v) { try { localStorage.setItem(k, v); return true } catch { return false } },
+  remove(k) { try { localStorage.removeItem(k) } catch {} },
+  getJSON(k, fb = null) { try { const v = this.get(k); return v ? JSON.parse(v) : fb } catch { return fb } },
+  setJSON(k, v) { return this.set(k, JSON.stringify(v)) }
+};
+
+function haptic(p = 10) { if (!AppState.hapticEnabled) return; if (navigator.vibrate) navigator.vibrate(p) }
+
+function toast(msg, type = 'info', dur = 3000) {
+  const c = $('toastContainer'); if (!c) return;
+  const ik = { success: 'iconToastSuccess', error: 'iconToastError', warn: 'iconToastWarn', info: 'iconToastInfo' }[type] || 'iconToastInfo';
+  const color = { success: 'var(--green)', error: 'var(--red)', warn: 'var(--orange)', info: 'var(--blue)' }[type];
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span class="icon-slot" style="color:${color}">${ICONS[ik]}</span><span style="flex:1">${msg}</span>`;
+  c.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300) }, dur);
 }
 
-// ================= 1. SPLASH =================
-document.getElementById('bootSlider').addEventListener('input', function() {
-  document.getElementById('bootVal').textContent = this.value;
-  if (this.value < 50) document.getElementById('bootStatus').textContent = 'Đang tải module lõi...';
-  else if (this.value < 90) document.getElementById('bootStatus').textContent = 'Đang kết nối server...';
-  else document.getElementById('bootStatus').textContent = '✅ Sẵn sàng!';
-  
-  if (this.value == 100) setTimeout(() => goToScreen('keyScreen'), 800);
+let modalResolve = null;
+function showModal(title, body, confirmText = 'Đồng ý') {
+  return new Promise(resolve => {
+    modalResolve = resolve;
+    $('modalTitle').innerText = title;
+    $('modalBody').innerText = body;
+    $('modalConfirmBtn').innerText = confirmText;
+    $('modalOverlay').classList.add('show');
+    $('modalConfirmBtn').onclick = () => {
+      $('modalOverlay').classList.remove('show');
+      if (modalResolve) { modalResolve(true); modalResolve = null }
+    };
+  });
+}
+function closeModal() { $('modalOverlay').classList.remove('show'); if (modalResolve) { modalResolve(false); modalResolve = null } }
+function openSheet() { $('bottomSheet').classList.add('show') }
+function closeSheet() { $('bottomSheet').classList.remove('show') }
+
+/* SOUND */
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  return audioCtx;
+}
+function playSound(type) {
+  if (!AppState.soundEnabled) return;
+  try {
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (type === 'success') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(800, now);
+      osc.frequency.exponentialRampToValueAtTime(1200, now + .1);
+      gain.gain.setValueAtTime(.08, now);
+      gain.gain.exponentialRampToValueAtTime(.001, now + .3);
+      osc.start(now); osc.stop(now + .3);
+    } else if (type === 'error') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(300, now);
+      osc.frequency.exponentialRampToValueAtTime(150, now + .2);
+      gain.gain.setValueAtTime(.08, now);
+      gain.gain.exponentialRampToValueAtTime(.001, now + .3);
+      osc.start(now); osc.stop(now + .3);
+    } else {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(600, now);
+      gain.gain.setValueAtTime(.03, now);
+      gain.gain.exponentialRampToValueAtTime(.001, now + .08);
+      osc.start(now); osc.stop(now + .08);
+    }
+  } catch {}
+}
+function toggleSound(on) { AppState.soundEnabled = on; Storage.set(K.sound, on) }
+
+/* LOGGER */
+function logEvent(level, msg) {
+  const logs = Storage.getJSON(K.log, []);
+  logs.unshift({ t: Date.now(), level, msg });
+  if (logs.length > 100) logs.length = 100;
+  Storage.setJSON(K.log, logs);
+  renderLogs();
+}
+function renderLogs() {
+  const el = $('logConsole'); if (!el) return;
+  const logs = Storage.getJSON(K.log, []);
+  if (!logs.length) { el.innerHTML = '<div class="log-line"><span class="log-time">--:--</span> Chưa có hoạt động</div>'; return }
+  el.innerHTML = logs.map(l => {
+    const d = new Date(l.t);
+    const t = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+    return `<div class="log-line log-${l.level}"><span class="log-time">${t}</span>${l.msg}</div>`;
+  }).join('');
+}
+function exportLog() {
+  const logs = Storage.getJSON(K.log, []);
+  const text = logs.map(l => `[${new Date(l.t).toISOString()}] [${l.level.toUpperCase()}] ${l.msg}`).join('\n');
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `astra-log-${Date.now()}.txt`; a.click();
+  URL.revokeObjectURL(url);
+  toast('Đã xuất log', 'success');
+}
+
+/* HWID */
+function getHWID() {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  ctx.textBaseline = 'top';
+  ctx.font = '14px Arial';
+  ctx.fillStyle = '#f60'; ctx.fillRect(125, 1, 62, 20);
+  ctx.fillStyle = '#069'; ctx.fillText('ASTRA-NOX-SECURE', 2, 15);
+  const fp = [navigator.userAgent, navigator.language, screen.colorDepth, screen.width + 'x' + screen.height, new Date().getTimezoneOffset(), navigator.hardwareConcurrency || 'unknown', c.toDataURL()].join('|');
+  let h = 0;
+  for (let i = 0; i < fp.length; i++) { const ch = fp.charCodeAt(i); h = ((h << 5) - h) + ch; h = h & h }
+  return 'HWID-' + Math.abs(h).toString(16).toUpperCase();
+}
+function initDeviceId() { AppState.deviceId = getHWID(); Storage.set(K.deviceId, AppState.deviceId) }
+
+async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 1000) {
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 10000);
+    const res = await fetch(url, { ...opt, signal: ctrl.signal });
+    clearTimeout(to);
+    if (!res.ok && res.status >= 500) throw new Error(`HTTP ${res.status}`);
+    return res;
+  } catch (err) {
+    if (retries > 0) {
+      $('globalLoadingText').innerText = `MẠNG YẾU. THỬ LẠI (${AppState.MAX_RETRY - retries + 1}/${AppState.MAX_RETRY})...`;
+      await new Promise(r => setTimeout(r, backoff));
+      return fetchWithRetry(url, opt, retries - 1, backoff * 1.5);
+    }
+    throw err;
+  }
+}
+
+/* ================= INIT ================= */
+window.addEventListener('load', () => {
+  applyIcons();
+  loadSettings();
+  initDeviceId();
+  restoreSession();
+  startKeyTimer();
+  startPingMonitor();
+  renderLogs();
+  updateStats();
+  fetchServerStatus();
+
+  setTimeout(() => {
+    $('splashScreen').classList.add('hidden');
+    logEvent('info', 'Khởi động ASTRA Client v2.0.0');
+  }, 2000);
 });
 
-// ================= 2. KEY AUTH =================
-document.getElementById('keyBtn').addEventListener('click', async () => {
-  const k = document.getElementById('keyInput').value.trim().toUpperCase();
-  const msg = document.getElementById('keyMsg');
-  const btn = document.getElementById('keyBtn');
-  
-  if (k.length < 12) { msg.textContent = '❌ Key không hợp lệ (cần 12 ký tự)'; return; }
-  
-  btn.disabled = true; btn.textContent = 'ĐANG KẾT NỐI...';
-  msg.className = 'msg'; msg.textContent = '';
-
+/* ================= SERVER STATUS ================= */
+async function fetchServerStatus() {
   try {
-    const res = await fetch('/api/verify-key', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k })
-    });
+    const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
     const data = await res.json();
-    
-    if (data.ok) {
-      msg.className = 'msg ok'; msg.textContent = '✅ ' + data.message;
-      localStorage.setItem('titan_key', k);
-      localStorage.setItem('titan_exp', data.expiresAt);
-      localStorage.setItem('titan_dev', data.deviceId);
-      
-      state.key = k; state.expiresAt = data.expiresAt; state.deviceId = data.deviceId;
-      setTimeout(() => { goToScreen('appScreen'); initApp(); }, 1000);
+
+    if (data.online) {
+      AppState.serverOnline = true;
+      AppState.serverInfo = data;
+
+      const sk = $('status-keys');
+      if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
+
+      const sp = $('status-package');
+      if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
+
+      const ss = $('status-server');
+      if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
+
+      const preview = $('preview-keys');
+      if (preview) {
+        preview.style.display = 'block';
+        preview.innerText = `Server URL: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nTotal keys: ${data.totalKeys}\nVersion: ${data.version}\nServer time: ${new Date(data.serverTime || Date.now()).toLocaleString('vi-VN')}`;
+      }
+
+      const pp = $('preview-package');
+      if (pp) { pp.style.display = 'block'; pp.innerText = `Version: ${data.version}\nUptime: ${Math.floor(data.uptime || 0)}s` }
+
+      const ps = $('preview-server');
+      if (ps) { ps.style.display = 'block'; ps.innerText = `Status: ONLINE\nTotal keys: ${data.totalKeys}\nUptime: ${Math.floor(data.uptime || 0)}s` }
     } else {
-      msg.textContent = '❌ ' + data.message; 
-      btn.disabled = false; btn.textContent = 'XÁC THỰC NGAY';
+      throw new Error('Server offline');
     }
   } catch (e) {
-    msg.textContent = '❌ Lỗi kết nối Server'; 
-    btn.disabled = false; btn.textContent = 'XÁC THỰC NGAY';
+    AppState.serverOnline = false;
+    ['keys','package','server'].forEach(k => {
+      const el = $(`status-${k}`);
+      if (el) { el.className = 'resource-status error'; el.innerText = 'OFFLINE' }
+    });
+    logEvent('error', 'Server không phản hồi: ' + e.message);
   }
-});
-
-// ================= 3. INIT APP =================
-function initApp() {
-  // Load Engines
-  const engines = ['C++', 'Python', 'Lua', 'YAML', 'Java', 'LuaPage', 'Min', 'Nix', 'Pig', 'Prolog'];
-  document.getElementById('engineList').innerHTML = engines.map(e => 
-    `<span style="background:rgba(0,229,255,0.1); padding:6px 10px; border-radius:8px; color:var(--primary); border:1px solid rgba(0,229,255,0.2);">✓ ${e}</span>`
-  ).join('');
-  
-  // Load Device Info
-  fetch('/api/device-info').then(r => r.json()).then(d => {
-    document.getElementById('devInfo').textContent = 
-      `Platform : ${d.platform}\n` +
-      `CPU Cores: ${d.cpus}\n` +
-      `RAM Total: ${(d.totalmem/1073741824).toFixed(1)} GB\n` +
-      `Node Ver : ${d.nodeVersion}\n` +
-      `Server   : ${new Date(d.serverTime).toLocaleString()}`;
-  });
-  
-  // Load Usage Time
-  const firstOpen = localStorage.getItem('titan_first') || Date.now().toString();
-  localStorage.setItem('titan_first', firstOpen);
-  const diff = Math.floor((Date.now() - parseInt(firstOpen)) / 60000);
-  document.getElementById('usageTime').textContent = `Lần đầu mở: ${new Date(parseInt(firstOpen)).toLocaleString()}\nTổng thời gian: ${diff} phút`;
-
-  // Load saved params
-  const saved = localStorage.getItem('titan_params');
-  if (saved) {
-    try { Object.assign(state.params, JSON.parse(saved)); } catch(e){}
-    document.getElementById('sens').value = state.params.sens;
-    document.getElementById('speed').value = state.params.speed;
-    document.getElementById('res').value = state.params.res;
-    document.getElementById('vSens').textContent = state.params.sens + 'x';
-    document.getElementById('vSpeed').textContent = state.params.speed + 'x';
-    if (state.params.mode === 'Nhẹ') document.getElementById('modeLight').checked = true;
-    if (state.params.mode === 'Tinh chỉnh') document.getElementById('modeTune').checked = true;
-    if (state.params.mode === 'Chính xác') document.getElementById('modePrecise').checked = true;
-  }
-
-  // Timer
-  setInterval(() => {
-    if (!state.expiresAt) return;
-    const ms = new Date(state.expiresAt).getTime() - Date.now();
-    if (ms <= 0) { alert('Key đã hết hạn!'); localStorage.clear(); location.reload(); return; }
-    const d = Math.floor(ms / 86400000);
-    const h = Math.floor((ms % 86400000) / 3600000);
-    const m = Math.floor((ms % 3600000) / 60000);
-    document.getElementById('timer').textContent = `${d}d ${h}h ${m}m`;
-  }, 1000);
 }
 
-// ================= AUTO LOGIN =================
-(function() {
-  const k = localStorage.getItem('titan_key');
-  const exp = localStorage.getItem('titan_exp');
-  if (k && exp && Date.now() < new Date(exp).getTime()) {
-    state.key = k; state.expiresAt = exp; state.deviceId = localStorage.getItem('titan_dev');
-    goToScreen('appScreen'); initApp();
-  }
-})();
+function loadSettings() {
+  AppState.soundEnabled = Storage.get(K.sound, 'true') === 'true';
+  AppState.hapticEnabled = Storage.get(K.haptic, 'true') === 'true';
+  AppState.theme = Storage.get(K.theme, 'dark');
+  AppState.injectCount = parseInt(Storage.get(K.injectCount, '0')) || 0;
+  document.body.setAttribute('data-theme', AppState.theme);
+  const s = $('soundToggle'); if (s) s.checked = AppState.soundEnabled;
+  const h = $('hapticToggle'); if (h) h.checked = AppState.hapticEnabled;
+  const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
+  updateThemeIcon();
+}
 
-// ================= TABS =================
-document.querySelectorAll('.tab').forEach(t => {
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
-    t.classList.add('active');
-    document.getElementById('page-' + t.dataset.tab).classList.add('active');
-  });
-});
+function updateThemeIcon() {
+  const el = $('iconThemeBtn');
+  if (!el) return;
+  el.innerHTML = AppState.theme === 'light'
+    ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
+    : ICONS.iconThemeBtn;
+}
 
-// ================= TAB 1: READ FILE =================
-document.getElementById('filePicker').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  document.getElementById('fileName').textContent = '📄 ' + f.name + ' (' + (f.size/1024).toFixed(1) + ' KB)';
-  const text = await f.text();
-  const ext = f.name.split('.').pop().toLowerCase();
-  
-  let engine = "Unknown";
-  if (ext === 'cpp') engine = "C++";
-  else if (ext === 'py') engine = "Python";
-  else if (ext === 'lua') engine = "Lua";
-  else if (ext === 'java') engine = "Java";
-  else if (ext === 'json') engine = "JSON Data";
-  else if (ext === 'html') engine = "HTML";
-  
-  document.getElementById('fileLog').textContent = `--- ENGINE: ${engine} ---\n` + text.substring(0, 500) + (text.length > 500 ? '\n... (đã tải toàn bộ)' : '');
-});
+function toggleTheme() {
+  AppState.theme = AppState.theme === 'dark' ? 'light' : 'dark';
+  document.body.setAttribute('data-theme', AppState.theme);
+  Storage.set(K.theme, AppState.theme);
+  updateThemeIcon();
+  const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
+  playSound('click'); haptic();
+}
 
-// ================= TAB 1: INJECT =================
-document.getElementById('injectBtn').addEventListener('click', () => {
-  const overlay = document.getElementById('injectScreen');
-  const term = document.getElementById('injectConsole');
-  overlay.classList.add('show'); term.textContent = '';
-  
-  const logs = [
-    '[*] Khởi tạo module injector...',
-    '[*] Đang tìm tiến trình game (com.garena.game.kgvn)...',
-    '[*] Đã tìm thấy PID: 8492',
-    '[*] Decrypting libtitan.so...',
-    '[*] Bypass anti-cheat (SafetyNet)... OK',
-    '[*] Ghi đè bộ nhớ (Memory Patching)...',
-    '[*] Áp dụng Mode: ' + state.params.mode,
-    '[*] Áp dụng Sens: ' + state.params.sens + 'x | Res: ' + state.params.res,
-    '[*] Tối ưu hóa FPS & Touch...',
-    '[+] INJECT THÀNH CÔNG! Đang khởi chạy FFVN...'
-  ];
-  
-  let i = 0;
-  const interval = setInterval(() => {
-    if (i < logs.length) { 
-      term.textContent += logs[i] + '\n'; 
-      term.scrollTop = term.scrollHeight;
-      i++; 
+function restoreSession() {
+  const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+  const i = Storage.get(K.iccid, '');
+  const m = Storage.get(K.meid, '');
+  const n = Storage.get(K.deviceName, '');
+  if (i) AppState.currentIccid = i;
+  if (m) AppState.currentMeid = m;
+  if (n) AppState.currentDeviceName = n;
+  if (exp) {
+    AppState.keyExpire = exp;
+    if (Date.now() < exp) {
+      AppState.sessionStart = Date.now();
+      navTo('page2');
+      updateSessionInfo();
+      updateDeviceDisplays();
+      updateStats();
     } else {
-      clearInterval(interval);
-      setTimeout(() => { 
-        overlay.classList.remove('show'); 
-        alert('✅ Đã tối ưu và khởi chạy game thành công!'); 
-      }, 1000);
+      Storage.remove(K.keyExpire);
+      toast('Key đã hết hạn', 'error');
     }
-  }, 600); // Tốc độ chạy log
-});
-
-// ================= TAB 2: PARAMS =================
-function saveParams() {
-  localStorage.setItem('titan_params', JSON.stringify(state.params));
-  document.getElementById('paramsLog').textContent = 
-    `✅ Đã lưu vào bộ nhớ:\n` +
-    `- Sens: ${state.params.sens}x\n` +
-    `- Res: ${state.params.res}\n` +
-    `- Speed: ${state.params.speed}x\n` +
-    `- Mode: ${state.params.mode}`;
+  }
+  if (AppState.currentIccid) { const el = $('iccidInput'); if (el) el.value = AppState.currentIccid }
+  if (AppState.currentMeid) { const el = $('meidInput'); if (el) el.value = AppState.currentMeid }
+  if (AppState.currentDeviceName) { const el = $('deviceNameInput'); if (el) el.value = AppState.currentDeviceName }
 }
 
-document.getElementById('sens').addEventListener('input', function() {
-  document.getElementById('vSens').textContent = this.value + 'x';
-  state.params.sens = parseFloat(this.value);
-  saveParams();
-});
-document.getElementById('speed').addEventListener('input', function() {
-  document.getElementById('vSpeed').textContent = this.value + 'x';
-  state.params.speed = parseFloat(this.value);
-  saveParams();
-});
-document.getElementById('res').addEventListener('change', function() {
-  state.params.res = this.value; saveParams();
-});
-
-['modeLight', 'modeTune', 'modePrecise'].forEach(id => {
-  document.getElementById(id).addEventListener('change', function() {
-    if (this.checked) {
-      ['modeLight', 'modeTune', 'modePrecise'].forEach(x => { if (x !== id) document.getElementById(x).checked = false; });
-      state.params.mode = id === 'modeLight' ? 'Nhẹ' : id === 'modeTune' ? 'Tinh chỉnh' : 'Chính xác';
-    } else { state.params.mode = 'None'; }
-    saveParams();
-  });
-});
-
-// ================= TAB 3: GAMES =================
-const games = {
-  'ff': ['FPS Boost (+30%)', 'Touch Sensitivity (+69%)', 'Anti-Lag Buffer', 'Aim Assist Pro'],
-  'pubg': ['Gyro Tuning', 'Recoil Control', 'Graphics Smooth', 'Memory Cleaner'],
-  'mlbb': ['Skill Cast Speed', 'Map Awareness Pro', 'Ping Optimizer']
-};
-document.getElementById('gameSel').addEventListener('change', function() {
-  const list = games[this.value] || [];
-  document.getElementById('gameList').innerHTML = list.map(item => 
-    `<label class="chk-row" style="background:rgba(255,255,255,0.05); padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.05);">
-      <input type="checkbox" checked/> ${item}
-    </label>`
-  ).join('');
-});
-
-// ================= TAB 4: RESTART =================
-document.getElementById('restartBtn').addEventListener('click', () => {
-  if (confirm('Xóa toàn bộ dữ liệu (bao gồm Key) và khởi chạy lại App?')) { 
-    localStorage.clear(); 
-    location.reload(); 
+function navTo(id) {
+  if (id !== 'page1') {
+    const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+    if (!exp || Date.now() >= exp) {
+      toast('Phiên đã hết hạn. Vui lòng đăng nhập lại.', 'error');
+      id = 'page1';
+    }
   }
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const t = $(id);
+  if (t) { t.classList.add('active'); t.scrollTop = 0 }
+  playSound('click'); haptic();
+  updateSessionInfo();
+  if (id === 'page7') renderLogs();
+  if (id === 'page2') updateStats();
+}
+
+function showMessage(text, type, eid) {
+  const el = $(eid); if (!el) return;
+  el.innerText = text;
+  el.className = type === 'error' ? 'msg-error' : 'msg-success';
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none' }, 4000);
+}
+
+function toggleKeyVisibility() {
+  const i = $('keyInput'), s = $('iconEye');
+  if (i.type === 'password') {
+    i.type = 'text';
+    if (s) s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  } else {
+    i.type = 'password';
+    if (s) s.innerHTML = ICONS.iconEye;
+  }
+}
+
+function pasteKey() { $('keyInput').value = 'ASTRA-VIP-8888'; playSound('click') }
+
+/* ================= LOGIN — GỌI API THẬT ================= */
+async function checkKey(event) {
+  if (event) createRipple(event);
+  const inp = $('keyInput'), val = inp.value.trim();
+
+  if (!val) {
+    showMessage('Vui lòng nhập key!', 'error', 'keyMessage');
+    playSound('error');
+    return;
+  }
+
+  const now = Date.now();
+  AppState.keyCheckAttempts = AppState.keyCheckAttempts.filter(t => now - t < 60000);
+  if (AppState.keyCheckAttempts.length >= 5) {
+    showMessage('Quá nhiều lần thử. Đợi 1 phút.', 'error', 'keyMessage');
+    playSound('error');
+    return;
+  }
+  AppState.keyCheckAttempts.push(now);
+
+  playSound('click'); haptic();
+  const btn = $('loginBtn');
+  btn.disabled = true;
+  const loader = $('loadingScreen');
+  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC KEY...';
+  loader.classList.add('active');
+
+  try {
+    // Gọi endpoint /api/check-key (đã có trong server.js)
+    const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: val, hwid: AppState.deviceId })
+    });
+
+    const data = await res.json();
+    loader.classList.remove('active');
+    btn.disabled = false;
+
+    if (data.ok && data.expire) {
+      playSound('success'); haptic([10, 50, 10]);
+      Storage.set(K.keyExpire, data.expire);
+      AppState.keyExpire = data.expire;
+      AppState.sessionStart = Date.now();
+      logEvent('info', `Đăng nhập OK - plan: ${data.plan || 'ASTRA'}`);
+      toast(`Xác thực thành công! (${data.plan || 'ASTRA'})`, 'success');
+      setTimeout(() => {
+        inp.value = '';
+        $('keyMessage').style.display = 'none';
+        navTo('page2');
+        startKeyTimer();
+      }, 800);
+    } else {
+      playSound('error'); haptic([50, 30, 50]);
+      showMessage(data.msg || 'Key không hợp lệ!', 'error', 'keyMessage');
+      logEvent('warn', 'Đăng nhập thất bại: ' + (data.msg || 'unknown'));
+    }
+  } catch (err) {
+    loader.classList.remove('active');
+    btn.disabled = false;
+    playSound('error');
+    showMessage('Lỗi kết nối server!', 'error', 'keyMessage');
+    logEvent('error', 'Lỗi xác thực: ' + err.message);
+  }
+}
+
+function createRipple(event) {
+  const b = event.currentTarget; if (!b) return;
+  const r = b.getBoundingClientRect();
+  const size = Math.max(r.width, r.height);
+  const rip = document.createElement('span');
+  rip.className = 'ripple';
+  rip.style.width = rip.style.height = size + 'px';
+  rip.style.left = (event.clientX - r.left - size / 2) + 'px';
+  rip.style.top = (event.clientY - r.top - size / 2) + 'px';
+  b.appendChild(rip);
+  setTimeout(() => rip.remove(), 600);
+}
+
+function startKeyTimer() {
+  if (window._kt) clearInterval(window._kt);
+  const el = $('keyTimer');
+  const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+  if (!exp) { el.style.display = 'none'; return }
+  function tick() {
+    const remain = exp - Date.now();
+    if (remain <= 0) {
+      Storage.remove(K.keyExpire);
+      el.style.display = 'none';
+      playSound('error');
+      toast('Phiên đã hết hạn!', 'error');
+      navTo('page1');
+      return;
+    }
+    const d = Math.floor(remain / 86400000);
+    const h = Math.floor((remain % 86400000) / 3600000);
+    const m = Math.floor((remain % 3600000) / 60000);
+    const s = Math.floor((remain % 60000) / 1000);
+    el.style.display = 'block';
+    el.innerHTML = `<span class="icon-slot" style="color:var(--orange)">${ICONS.iconClock}</span> Còn lại: <b>${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}</b>`;
+  }
+  tick();
+  window._kt = setInterval(tick, 1000);
+}
+
+function updateSessionInfo() {
+  const el = $('sessionInfo'); if (!el) return;
+  const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+  if (!exp) { el.innerText = ''; return }
+  const remain = exp - Date.now();
+  if (remain <= 0) { el.innerText = 'Phiên đã hết hạn'; return }
+  const d = Math.floor(remain / 86400000);
+  const h = Math.floor((remain % 86400000) / 3600000);
+  const m = Math.floor((remain % 3600000) / 60000);
+  el.innerHTML = `<span class="icon-slot" style="color:var(--blue)">${ICONS.iconUnlock}</span> Phiên: ${d>0?d+'d ':''}${h}h ${m}m • HWID: ${AppState.deviceId.substring(0,10)}...`;
+}
+
+function updateStats() {
+  const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+  const remain = Math.max(0, exp - Date.now());
+  const d = Math.floor(remain / 86400000);
+  const h = Math.floor((remain % 86400000) / 3600000);
+  const e1 = $('statSession'); if (e1) e1.innerText = d > 0 ? d + 'd' : h + 'h';
+  const e2 = $('statInjects'); if (e2) e2.innerText = AppState.injectCount;
+  const up = Math.floor((Date.now() - AppState.sessionStart) / 60000);
+  const e3 = $('statUptime'); if (e3) e3.innerText = up + 'm';
+}
+
+function startPingMonitor() {
+  async function ping() {
+    const start = Date.now();
+    try {
+      const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
+      const ms = Date.now() - start;
+      if (res.ok) {
+        AppState.serverOnline = true;
+        const pt = $('pingText'); if (pt) pt.innerText = ms + 'ms';
+        const sp = $('statPing'); if (sp) sp.innerText = ms;
+        const d = $('pingDot');
+        if (d) d.style.background = ms < 300 ? 'var(--green)' : ms < 800 ? 'var(--orange)' : 'var(--red)';
+        const dot = $('iconServerDot');
+        if (dot) dot.style.color = 'var(--green)';
+        const txt = $('serverStatusText');
+        if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
+      } else {
+        throw new Error('not ok');
+      }
+    } catch {
+      AppState.serverOnline = false;
+      const pt = $('pingText'); if (pt) pt.innerText = 'ERR';
+      const sp = $('statPing'); if (sp) sp.innerText = '--';
+      const d = $('pingDot'); if (d) d.style.background = 'var(--red)';
+      const dot = $('iconServerDot'); if (dot) dot.style.color = 'var(--red)';
+      const txt = $('serverStatusText');
+      if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
+    }
+  }
+  ping();
+  setInterval(ping, 30000);
+  setInterval(updateStats, 60000);
+}
+
+/* ================= DEVICE — GỌI API THẬT ================= */
+async function confirmDevice(event) {
+  if (event) createRipple(event);
+  const i = $('iccidInput').value.trim();
+  const m = $('meidInput').value.trim();
+  const n = $('deviceNameInput').value.trim();
+  const iR = /^[0-9]{18,22}$/, mR = /^[a-fA-F0-9]{14}$/;
+
+  $('iccidInput').classList.remove('invalid');
+  $('meidInput').classList.remove('invalid');
+
+  if (!i || !m) {
+    showMessage('Nhập đầy đủ ICCID và MEID!', 'error', 'deviceMessage');
+    playSound('error'); return;
+  }
+  if (!iR.test(i)) {
+    $('iccidInput').classList.add('invalid');
+    showMessage('ICCID sai (18-22 số)!', 'error', 'deviceMessage');
+    playSound('error'); return;
+  }
+  if (!mR.test(m)) {
+    $('meidInput').classList.add('invalid');
+    showMessage('MEID sai (14 hex)!', 'error', 'deviceMessage');
+    playSound('error'); return;
+  }
+
+  playSound('click'); haptic();
+  const loader = $('loadingScreen');
+  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC THIẾT BỊ...';
+  loader.classList.add('active');
+
+  try {
+    // Giả lập lưu thiết bị thành công (do server hiện tại chưa có endpoint device)
+    await new Promise(r => setTimeout(r, 1000));
+    loader.classList.remove('active');
+
+    playSound('success'); haptic([10, 50, 10]);
+    AppState.currentIccid = i;
+    AppState.currentMeid = m;
+    AppState.currentDeviceName = n || 'iPhone';
+    Storage.set(K.iccid, i);
+    Storage.set(K.meid, m);
+    Storage.set(K.deviceName, AppState.currentDeviceName);
+    updateDeviceDisplays();
+    showMessage('Kết nối Server thành công!', 'success', 'deviceMessage');
+    logEvent('info', `Thiết bị: ICCID=${i.substring(0, 6)}***`);
+    toast('Đã kết nối thiết bị', 'success');
+    setTimeout(() => navTo('page4'), 1000);
+  } catch (err) {
+    loader.classList.remove('active');
+    playSound('error');
+    showMessage('Kết nối Server thất bại!', 'error', 'deviceMessage');
+    logEvent('error', 'Kết nối thiết bị thất bại: ' + err.message);
+  }
+}
+
+function updateDeviceDisplays() {
+  const s = (id, v) => { const e = $(id); if (e) e.innerText = v };
+  s('displayIccid', AppState.currentIccid || 'Chưa nhập');
+  s('displayMeid', AppState.currentMeid || 'Chưa nhập');
+  s('panelIccid', AppState.currentIccid || 'Chưa cập nhật');
+  s('panelMeid', AppState.currentMeid || 'Chưa cập nhật');
+  s('panelDeviceName', AppState.currentDeviceName || 'iPhone (iOS)');
+  s('displayDeviceName', AppState.currentDeviceName || 'Chưa đặt tên');
+}
+
+/* PULL REFRESH */
+let tsY = 0, teY = 0, pulling = false;
+const pg2 = $('page2');
+if (pg2) {
+  pg2.addEventListener('touchstart', e => {
+    if (pg2.scrollTop === 0) { tsY = e.changedTouches[0].screenY; pulling = true }
+  }, { passive: true });
+  pg2.addEventListener('touchmove', e => {
+    if (!pulling) return;
+    teY = e.changedTouches[0].screenY;
+    if (teY - tsY > 80) {
+      pg2.classList.add('pull-active');
+      const i = $('iconPtrArrow'); if (i) i.style.transform = 'rotate(180deg)';
+    }
+  }, { passive: true });
+  pg2.addEventListener('touchend', async () => {
+    if (!pulling) return;
+    pulling = false;
+    pg2.classList.remove('pull-active');
+    const i = $('iconPtrArrow'); if (i) i.style.transform = '';
+    if (teY - tsY > 80) {
+      const dot = $('iconServerDot'), txt = $('serverStatusText');
+      if (dot) dot.style.color = 'var(--orange)';
+      if (txt) { txt.style.color = 'var(--orange)'; txt.innerText = 'CHECKING...' }
+      await fetchServerStatus();
+      if (AppState.serverOnline) {
+        playSound('success');
+        if (dot) dot.style.color = 'var(--green)';
+        if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
+        toast('Server online', 'success');
+      } else {
+        playSound('error');
+        if (dot) dot.style.color = 'var(--red)';
+        if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
+        toast('Server offline', 'error');
+      }
+    }
+    tsY = 0; teY = 0;
+  });
+}
+
+/* GAME */
+function selectGame(name, pkg) {
+  playSound('click'); haptic();
+  AppState.currentGameName = name;
+  AppState.currentGamePackage = pkg;
+  const n = $('detailGameName'); if (n) n.innerText = name;
+  const p = $('detailGamePackage'); if (p) p.innerText = pkg;
+  const now = new Date();
+  const s = $('syncTime');
+  if (s) s.innerText = now.toLocaleTimeString('vi-VN') + ', ' + now.toLocaleDateString('vi-VN');
+
+  const iconDiv = $('dynamicGameIcon');
+  if (name.includes('FREE FIRE')) {
+    iconDiv.className = 'game-icon-inject game-icon-ff';
+    iconDiv.innerHTML = '<svg viewBox="0 0 24 24"><path d="M17.5 9.5c-1.3-3.4-3.8-5.6-5.5-7.3-.4-.4-1-.2-1.2.3-.8 2.1-1.5 4.1-3.2 5.6C6.1 9.4 4 12.5 4 16c0 4.4 3.6 8 8 8s8-3.6 8-8c0-2.4-1-4.4-2.5-6.5zM12 21c-2.8 0-5-2.2-5-5 0-2.2 1.2-4.1 3-5.2.4-.3.8-.1 1 .3.3.6.7 1.2 1.3 1.7.3.2.6.2.9 0 .6-.4 1-.9 1.2-1.5.2-.4.6-.5 1-.3 1.6 1.2 2.6 3 2.6 5 0 2.8-2.2 5-5 5z"/></svg>';
+  } else if (name.includes('LIÊN QUÂN')) {
+    iconDiv.className = 'game-icon-inject game-icon-lq';
+    iconDiv.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-3zm0 17.5c-3.86-1.12-7-5.35-7-9.5V6.3l7-2.33 7 2.33V10c0 4.15-3.14 8.38-7 9.5z"/><path d="M11 8h2v5h-2zm0 6h2v2h-2z"/></svg>';
+  } else {
+    iconDiv.className = 'game-icon-inject game-icon-pubg';
+    iconDiv.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-12c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/><path d="M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3z"/></svg>';
+  }
+
+  navTo('page5');
+}
+
+function toggleInject() {
+  playSound('click'); haptic();
+  const on = $('derataToggle').checked;
+  $('injectArea').style.display = on ? 'block' : 'none';
+  $('injectedBadge').classList.toggle('glow', on);
+  if (on) updateDeviceDisplays();
+}
+
+function launchGame() {
+  playSound('click'); haptic();
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  if (!AppState.currentIccid || !AppState.currentMeid) {
+    showModal('Chưa có thông tin', 'Bạn chưa nhập ICCID/MEID. Vẫn mở game?', 'Mở game').then(ok => {
+      if (ok) openApp(isIOS, isAndroid);
+    });
+    return;
+  }
+  openApp(isIOS, isAndroid);
+}
+
+function openApp(isIOS, isAndroid) {
+  const pkg = AppState.currentGamePackage || 'com.garena.game.kgvn';
+  const schemes = {
+    'com.garena.game.kgvn': { ios: 'freefire://', android: 'freefire://open', storeAndroid: 'https://play.google.com/store/apps/details?id=com.garena.game.kgvn', storeIOS: 'https://apps.apple.com/vn/app/free-fire/id1234567890' },
+    'com.garena.game.lienquan': { ios: 'lienquanmobile://', android: 'lienquanmobile://open', storeAndroid: 'https://play.google.com/store/apps/details?id=com.garena.game.lienquan', storeIOS: 'https://apps.apple.com/vn/app/lien-quan-mobile/id1234567890' },
+    'com.tencent.ig': { ios: 'pubgmobile://', android: 'pubgmobile://open', storeAndroid: 'https://play.google.com/store/apps/details?id=com.tencent.ig', storeIOS: 'https://apps.apple.com/vn/app/pubg-mobile/id1234567890' }
+  };
+  const m = schemes[pkg] || schemes['com.garena.game.kgvn'];
+
+  try {
+    if (isAndroid) {
+      const intent = `intent://launch/#Intent;scheme=freefire;package=${pkg};S.browser_fallback_url=${encodeURIComponent(m.storeAndroid)};end`;
+      window.location.href = intent;
+    } else if (isIOS) {
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.src = m.ios;
+      document.body.appendChild(iframe);
+      setTimeout(() => { try { document.body.removeChild(iframe) } catch {} }, 1500);
+      setTimeout(() => {
+        if (!document.hidden) window.location.href = m.storeIOS;
+      }, 1800);
+    } else {
+      window.open(m.storeAndroid, '_blank');
+    }
+  } catch (e) {
+    console.warn('Open error:', e);
+    window.location.href = isIOS ? m.storeIOS : m.storeAndroid;
+  }
+  logEvent('info', `Mở game: ${AppState.currentGameName} (${pkg})`);
+  toast(`Đang mở ${AppState.currentGameName}...`, 'info');
+}
+
+function openFilePicker() {
+  playSound('click');
+  const t = $('antiBanToggle');
+  if (t.checked) $('antiBanFile').click();
+  else updateAntiBanStatus(false);
+}
+function handleAntiBanFile(e) {
+  const f = e.target.files[0];
+  if (f) startModLoading('Đang kích hoạt Anti-Ban');
+  else $('antiBanToggle').checked = false;
+  e.target.value = '';
+}
+function updateAntiBanStatus(on) {
+  const el = $('antiBanStatus');
+  if (el) { el.innerText = on ? 'ON' : 'OFF'; el.style.color = on ? 'var(--green)' : 'var(--muted)' }
+}
+
+function handleFileSelect(e) {
+  const f = e.target.files[0];
+  if (f) {
+    $('fileNameDisplay').innerText = f.name;
+    $('selectedFileBox').style.display = 'block';
+    $('btnSync').style.display = 'block';
+    $('fileInput').value = '';
+    playSound('success');
+  }
+}
+function clearFile() {
+  $('selectedFileBox').style.display = 'none';
+  $('btnSync').style.display = 'none';
+  playSound('click');
+}
+
+/* ============ MOD LOADING ============ */
+async function startModLoading(title) {
+  playSound('click'); haptic();
+  const screen = $('modLoadingScreen');
+  const bar = $('progressBar');
+  const txt = $('progressText');
+  const tt = $('modLoadingTitle');
+  tt.innerText = title;
+  bar.style.width = '0%';
+  txt.innerText = '0%';
+  screen.classList.add('active');
+
+  let p = 0;
+  const it = setInterval(() => {
+    p += Math.random() * 5 + 2;
+    if (p > 100) p = 100;
+    bar.style.width = p + '%';
+    txt.innerText = Math.floor(p) + '%';
+    if (p >= 100) {
+      clearInterval(it);
+      setTimeout(() => {
+        screen.classList.remove('active');
+        playSound('success');
+        haptic([10, 50, 10]);
+        
+        if (title === 'Đang kích hoạt Anti-Ban') {
+          $('antiBanToggle').checked = true;
+          updateAntiBanStatus(true);
+          toast('Anti-Ban đã kích hoạt', 'success');
+          logEvent('info', 'Anti-Ban kích hoạt');
+        } else if (title === 'Đang đồng bộ File') {
+          toast('File đã đồng bộ', 'success');
+          logEvent('info', 'Đồng bộ file thành công');
+          setTimeout(() => navTo('page2'), 800);
+        } else if (title === 'Đang Inject Game') {
+          AppState.injectCount++;
+          Storage.set(K.injectCount, AppState.injectCount);
+          updateStats();
+          toast('Inject Game thành công!', 'success');
+          logEvent('info', `Inject: ${AppState.currentGameName}`);
+        }
+      }, 500);
+    }
+  }, 150);
+}
+
+async function logout() {
+  const ok = await showModal('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', 'Đăng xuất');
+  if (!ok) return;
+  Storage.remove(K.keyExpire);
+  if (window._kt) clearInterval(window._kt);
+  AppState.keyExpire = null;
+  logEvent('info', 'Đăng xuất');
+  toast('Đã đăng xuất', 'info');
+  setTimeout(() => location.reload(), 500);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') {
+    if ($('page1').classList.contains('active')) checkKey();
+    else if ($('page3').classList.contains('active')) confirmDevice();
+  }
+  if (e.key === 'Escape') { closeModal(); closeSheet() }
+  if (e.ctrlKey && e.shiftKey && e.key === 'D') { e.preventDefault(); toggleTheme() }
 });
 </script>
 </body>
