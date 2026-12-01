@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v2.0</title>
+<title>ASTRA CLIENT - v2.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;
@@ -993,7 +993,6 @@ async function checkKey(event) {
   loader.classList.add('active');
 
   try {
-    // Gọi endpoint /api/check-key (đã có trong server.js)
     const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1127,7 +1126,7 @@ function startPingMonitor() {
   setInterval(updateStats, 60000);
 }
 
-/* ================= DEVICE — GỌI API THẬT ================= */
+/* ================= DEVICE ================= */
 async function confirmDevice(event) {
   if (event) createRipple(event);
   const i = $('iccidInput').value.trim();
@@ -1159,7 +1158,6 @@ async function confirmDevice(event) {
   loader.classList.add('active');
 
   try {
-    // Giả lập lưu thiết bị thành công (do server hiện tại chưa có endpoint device)
     await new Promise(r => setTimeout(r, 1000));
     loader.classList.remove('active');
 
@@ -1284,7 +1282,6 @@ function launchGame() {
 function openApp(isIOS, isAndroid) {
   const pkg = AppState.currentGamePackage || 'com.garena.game.kgvn';
   
-  // Định nghĩa URI Scheme cho từng game (Gọi trực tiếp App)
   const schemes = {
     'com.garena.game.kgvn': { 
       ios: 'freefire://', 
@@ -1304,21 +1301,24 @@ function openApp(isIOS, isAndroid) {
 
   try {
     if (isAndroid) {
-      // Trên Android: Dùng Intent để mở app. Nếu không có app, nó sẽ báo lỗi (không qua store)
       const intent = `intent://launch/#Intent;scheme=${m.android.replace('://','')};package=${pkg};end`;
       window.location.href = intent;
     } else if (isIOS) {
-      // Trên iOS: Dùng iframe ngầm (Safari yêu cầu điều này để không chặn popup)
+      // KỸ THUẬT DÀNH RIÊNG CHO SAFARI IOS
       const iframe = document.createElement('iframe');
       iframe.style.display = 'none';
       iframe.src = m.ios;
       document.body.appendChild(iframe);
       
-      // Dọn dẹp iframe sau 1.5s
-      setTimeout(() => { try { document.body.removeChild(iframe) } catch {} }, 1500);
+      setTimeout(() => {
+        window.location.href = m.ios;
+      }, 50);
+      
+      setTimeout(() => { 
+        try { document.body.removeChild(iframe) } catch {} 
+      }, 1500);
     } else {
-      // Trên PC không hỗ trợ
-      toast('Vui lòng mở trên điện thoại để chơi game!', 'warn');
+      toast('Vui lòng mở trên điện thoại!', 'warn');
       return;
     }
   } catch (e) {
