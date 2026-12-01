@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v2.2</title>
+<title>ASTRA CLIENT - NOX v2.3</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;
@@ -14,7 +14,6 @@
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Roboto',sans-serif;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--text);overflow:hidden;height:100vh;width:100vw;transition:background .3s}
 input,button{font-family:inherit}
-
 .icon-slot{display:inline-flex!important;justify-content:center;align-items:center;width:1em;height:1em;line-height:1;flex-shrink:0;color:inherit;overflow:visible}
 .icon-slot svg{width:100%;height:100%;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .icon-slot svg.fill,.icon-slot svg .fill{fill:currentColor;stroke:none}
@@ -148,7 +147,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 #injectBtn:active{transform:scale(.98)}
 #injectBtn .icon-slot{font-size:19px}
 
-/* CSS CHO PHẦN CHỌN MOD (TÍNH NĂNG 6) */
+/* CSS CHO PHẦN CHỌN MOD */
 .mod-selector { background: var(--panel2); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px solid var(--border); }
 .mod-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #333; }
 .mod-item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
@@ -232,7 +231,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div id="splashScreen">
 <div class="splash-logo icon-slot" id="iconSplashLogo" style="color:#fff;width:100px;height:100px"></div>
 <h1 style="font-family:Orbitron;font-size:30px;margin-top:20px;letter-spacing:5px">ASTRA</h1>
-<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v2.2</p>
+<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v2.3</p>
 <div class="splash-version">BUILD 2025.11 • NOX ENGINE</div>
 </div>
 
@@ -425,9 +424,8 @@ input:checked+.slider:before{transform:translateX(22px)}
 <p style="color:var(--green);font-weight:bold;font-size:14px;margin-bottom:8px"><span class="icon-slot" id="iconCheckCircle2"></span> ĐÃ ĐỒNG BỘ VÀO MÁY</p>
 <p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconClock"></span> <span id="syncTime">--:--:--</span></p>
 <p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconShieldSync"></span> Anti-Ban: <span id="antiBanStatus">OFF</span></p>
-<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconMobile"></span> iPhone • ICCID: <span id="displayIccid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconMobile"></span> <span id="displayDeviceName">iPhone</span> • ICCID: <span id="displayIccid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
 <p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconBarcode"></span> MEID: <span id="displayMeid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
-<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconTag"></span> Thiết bị: <span id="displayDeviceName">Chưa đặt tên</span></p>
 </div>
 <button class="btn-primary" id="openGameBtn" onclick="launchGame()" style="background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;margin-top:20px;clip-path:none;border-radius:12px;font-size:16px">
 <span class="icon-slot" id="iconGamepad3"></span> MỞ GAME NGAY
@@ -578,7 +576,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <button class="modal-btn primary" style="margin-top:20px;width:100%" onclick="closeSheet()">Đã hiểu</button>
 </div>
 
-<div class="version-badge">v2.2.0</div>
+<div class="version-badge">v2.3.0</div>
 
 <script>
 const SERVER_URL = 'https://astra-sever.onrender.com';
@@ -651,7 +649,7 @@ function applyIcons(){Object.keys(ICONS).forEach(id=>{const el=document.getEleme
 const AppState = {
   MAX_RETRY: 3,
   keyExpire: null,
-  userPlan: 'FREE', // Lưu cấp bậc hiện tại (VIP/PRO/FREE)
+  userPlan: 'FREE',
   currentIccid: '', currentMeid: '', currentDeviceName: '',
   currentGameName: 'FREE FIRE VN',
   currentGamePackage: 'com.garena.game.kgvn',
@@ -662,7 +660,7 @@ const AppState = {
   hapticEnabled: true,
   theme: 'dark',
   keyCheckAttempts: [],
-  version: '2.2.0',
+  version: '2.3.0',
   serverOnline: false
 };
 const K = {
@@ -793,84 +791,38 @@ function getHWID() {
   for (let i = 0; i < fp.length; i++) { const ch = fp.charCodeAt(i); h = ((h << 5) - h) + ch; h = h & h }
   return 'HWID-' + Math.abs(h).toString(16).toUpperCase();
 }
-function initDeviceId() { AppState.deviceId = getHWID(); Storage.set(K.deviceId, AppState.deviceId) }
 
-async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 1000) {
-  try {
-    const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 10000);
-    const res = await fetch(url, { ...opt, signal: ctrl.signal });
-    clearTimeout(to);
-    if (!res.ok && res.status >= 500) throw new Error(`HTTP ${res.status}`);
-    return res;
-  } catch (err) {
-    if (retries > 0) {
-      $('globalLoadingText').innerText = `MẠNG YẾU. THỬ LẠI (${AppState.MAX_RETRY - retries + 1}/${AppState.MAX_RETRY})...`;
-      await new Promise(r => setTimeout(r, backoff));
-      return fetchWithRetry(url, opt, retries - 1, backoff * 1.5);
-    }
-    throw err;
-  }
-}
-
-/* ================= INIT ================= */
+/* INIT */
 window.addEventListener('load', () => {
   applyIcons();
   loadSettings();
-  initDeviceId();
+  AppState.deviceId = getHWID();
+  Storage.set(K.deviceId, AppState.deviceId);
   restoreSession();
   startKeyTimer();
   startPingMonitor();
-  renderLogs();
   updateStats();
   fetchServerStatus();
 
   setTimeout(() => {
     $('splashScreen').classList.add('hidden');
-    logEvent('info', 'Khởi động ASTRA Client v2.2.0');
+    logEvent('info', 'Khởi động ASTRA Client v2.3.0');
   }, 2000);
 });
 
-/* ================= SERVER STATUS ================= */
 async function fetchServerStatus() {
   try {
     const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
     const data = await res.json();
-
     if (data.online) {
       AppState.serverOnline = true;
-      AppState.serverInfo = data;
-
-      const sk = $('status-keys');
-      if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
-
-      const sp = $('status-package');
-      if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
-
-      const ss = $('status-server');
-      if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
-
-      const preview = $('preview-keys');
-      if (preview) {
-        preview.style.display = 'block';
-        preview.innerText = `Server URL: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nTotal keys: ${data.totalKeys}\nVersion: ${data.version}\nServer time: ${new Date(data.serverTime || Date.now()).toLocaleString('vi-VN')}`;
-      }
-
-      const pp = $('preview-package');
-      if (pp) { pp.style.display = 'block'; pp.innerText = `Version: ${data.version}\nUptime: ${Math.floor(data.uptime || 0)}s` }
-
-      const ps = $('preview-server');
-      if (ps) { ps.style.display = 'block'; ps.innerText = `Status: ONLINE\nTotal keys: ${data.totalKeys}\nUptime: ${Math.floor(data.uptime || 0)}s` }
-    } else {
-      throw new Error('Server offline');
+      const txt = $('serverStatusText');
+      if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
     }
   } catch (e) {
     AppState.serverOnline = false;
-    ['keys','package','server'].forEach(k => {
-      const el = $(`status-${k}`);
-      if (el) { el.className = 'resource-status error'; el.innerText = 'OFFLINE' }
-    });
-    logEvent('error', 'Server không phản hồi: ' + e.message);
+    const txt = $('serverStatusText');
+    if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
   }
 }
 
@@ -880,9 +832,6 @@ function loadSettings() {
   AppState.theme = Storage.get(K.theme, 'dark');
   AppState.injectCount = parseInt(Storage.get(K.injectCount, '0')) || 0;
   document.body.setAttribute('data-theme', AppState.theme);
-  const s = $('soundToggle'); if (s) s.checked = AppState.soundEnabled;
-  const h = $('hapticToggle'); if (h) h.checked = AppState.hapticEnabled;
-  const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
   updateThemeIcon();
 }
 
@@ -899,7 +848,6 @@ function toggleTheme() {
   document.body.setAttribute('data-theme', AppState.theme);
   Storage.set(K.theme, AppState.theme);
   updateThemeIcon();
-  const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
   playSound('click'); haptic();
 }
 
@@ -971,7 +919,7 @@ function toggleKeyVisibility() {
 
 function pasteKey() { $('keyInput').value = 'ASTRA-VIP-8888'; playSound('click') }
 
-/* ================= LOGIN — GỌI API THẬT ================= */
+/* LOGIN */
 async function checkKey(event) {
   if (event) createRipple(event);
   const inp = $('keyInput'), val = inp.value.trim();
@@ -980,14 +928,6 @@ async function checkKey(event) {
     showMessage('Vui lòng nhập key!', 'error', 'keyMessage');
     playSound('error'); return;
   }
-
-  const now = Date.now();
-  AppState.keyCheckAttempts = AppState.keyCheckAttempts.filter(t => now - t < 60000);
-  if (AppState.keyCheckAttempts.length >= 5) {
-    showMessage('Quá nhiều lần thử. Đợi 1 phút.', 'error', 'keyMessage');
-    playSound('error'); return;
-  }
-  AppState.keyCheckAttempts.push(now);
 
   playSound('click'); haptic();
   const btn = $('loginBtn');
@@ -1010,7 +950,7 @@ async function checkKey(event) {
     if (data.ok && data.expire) {
       playSound('success'); haptic([10, 50, 10]);
       Storage.set(K.keyExpire, data.expire);
-      Storage.set(K.plan, data.plan); // Lưu cấp bậc
+      Storage.set(K.plan, data.plan);
       AppState.keyExpire = data.expire;
       AppState.userPlan = data.plan;
       AppState.sessionStart = Date.now();
@@ -1034,7 +974,6 @@ async function checkKey(event) {
     btn.disabled = false;
     playSound('error');
     showMessage('Lỗi kết nối server!', 'error', 'keyMessage');
-    logEvent('error', 'Lỗi xác thực: ' + err.message);
   }
 }
 
@@ -1083,10 +1022,6 @@ function updateSessionInfo() {
   if (!exp) { el.innerText = ''; return }
   const remain = exp - Date.now();
   if (remain <= 0) { el.innerText = 'Phiên đã hết hạn'; return }
-  const d = Math.floor(remain / 86400000);
-  const h = Math.floor((remain % 86400000) / 3600000);
-  const m = Math.floor((remain % 3600000) / 60000);
-  el.innerHTML = `<span class="icon-slot" style="color:var(--blue)">${ICONS.iconUnlock}</span> Phiên: ${d>0?d+'d ':''}${h}h ${m}m • HWID: ${AppState.deviceId.substring(0,10)}...`;
 }
 
 function updateStats() {
@@ -1096,35 +1031,17 @@ function updateStats() {
   const h = Math.floor((remain % 86400000) / 3600000);
   const e1 = $('statSession'); if (e1) e1.innerText = d > 0 ? d + 'd' : h + 'h';
   const e2 = $('statInjects'); if (e2) e2.innerText = AppState.injectCount;
-  const up = Math.floor((Date.now() - AppState.sessionStart) / 60000);
-  const e3 = $('statUptime'); if (e3) e3.innerText = up + 'm';
 }
 
 function startPingMonitor() {
   async function ping() {
-    const start = Date.now();
     try {
       const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
-      const ms = Date.now() - start;
       if (res.ok) {
-        AppState.serverOnline = true;
-        const pt = $('pingText'); if (pt) pt.innerText = ms + 'ms';
-        const sp = $('statPing'); if (sp) sp.innerText = ms;
-        const d = $('pingDot');
-        if (d) d.style.background = ms < 300 ? 'var(--green)' : ms < 800 ? 'var(--orange)' : 'var(--red)';
-        const dot = $('iconServerDot');
-        if (dot) dot.style.color = 'var(--green)';
         const txt = $('serverStatusText');
         if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
-      } else {
-        throw new Error('not ok');
       }
     } catch {
-      AppState.serverOnline = false;
-      const pt = $('pingText'); if (pt) pt.innerText = 'ERR';
-      const sp = $('statPing'); if (sp) sp.innerText = '--';
-      const d = $('pingDot'); if (d) d.style.background = 'var(--red)';
-      const dot = $('iconServerDot'); if (dot) dot.style.color = 'var(--red)';
       const txt = $('serverStatusText');
       if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
     }
@@ -1134,7 +1051,7 @@ function startPingMonitor() {
   setInterval(updateStats, 60000);
 }
 
-/* ================= DEVICE ================= */
+/* DEVICE */
 async function confirmDevice(event) {
   if (event) createRipple(event);
   const i = $('iccidInput').value.trim();
@@ -1166,26 +1083,43 @@ async function confirmDevice(event) {
   loader.classList.add('active');
 
   try {
-    await new Promise(r => setTimeout(r, 1000));
+    const res = await fetch(`${SERVER_URL}/api/register-device`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        key: $('keyInput').value.trim() || 'ASTRA-VIP-8888', 
+        iccid: i, 
+        meid: m, 
+        deviceName: n || 'iPhone',
+        hwid: AppState.deviceId
+      })
+    });
+    const data = await res.json();
+    
     loader.classList.remove('active');
 
-    playSound('success'); haptic([10, 50, 10]);
-    AppState.currentIccid = i;
-    AppState.currentMeid = m;
-    AppState.currentDeviceName = n || 'iPhone';
-    Storage.set(K.iccid, i);
-    Storage.set(K.meid, m);
-    Storage.set(K.deviceName, AppState.currentDeviceName);
-    updateDeviceDisplays();
-    showMessage('Kết nối Server thành công!', 'success', 'deviceMessage');
-    logEvent('info', `Thiết bị: ICCID=${i.substring(0, 6)}***`);
-    toast('Đã kết nối thiết bị', 'success');
-    setTimeout(() => navTo('page4'), 1000);
+    if(data.ok) {
+      playSound('success'); haptic([10, 50, 10]);
+      AppState.currentIccid = i;
+      AppState.currentMeid = m;
+      AppState.currentDeviceName = n || 'iPhone';
+      Storage.set(K.iccid, i);
+      Storage.set(K.meid, m);
+      Storage.set(K.deviceName, AppState.currentDeviceName);
+      updateDeviceDisplays();
+      showMessage('Kết nối Server thành công!', 'success', 'deviceMessage');
+      logEvent('info', `Thiết bị: ICCID=${i.substring(0, 6)}***`);
+      toast('Đã kết nối thiết bị', 'success');
+      setTimeout(() => navTo('page4'), 1000);
+    } else {
+      loader.classList.remove('active');
+      playSound('error');
+      showMessage(data.msg || 'Sai thiết bị!', 'error', 'deviceMessage');
+    }
   } catch (err) {
     loader.classList.remove('active');
     playSound('error');
-    showMessage('Kết nối Server thất bại!', 'error', 'deviceMessage');
-    logEvent('error', 'Kết nối thiết bị thất bại: ' + err.message);
+    showMessage('Lỗi kết nối Server!', 'error', 'deviceMessage');
   }
 }
 
@@ -1199,64 +1133,21 @@ function updateDeviceDisplays() {
   s('displayDeviceName', AppState.currentDeviceName || 'Chưa đặt tên');
 }
 
-/* PULL REFRESH */
-let tsY = 0, teY = 0, pulling = false;
-const pg2 = $('page2');
-if (pg2) {
-  pg2.addEventListener('touchstart', e => {
-    if (pg2.scrollTop === 0) { tsY = e.changedTouches[0].screenY; pulling = true }
-  }, { passive: true });
-  pg2.addEventListener('touchmove', e => {
-    if (!pulling) return;
-    teY = e.changedTouches[0].screenY;
-    if (teY - tsY > 80) {
-      pg2.classList.add('pull-active');
-      const i = $('iconPtrArrow'); if (i) i.style.transform = 'rotate(180deg)';
-    }
-  }, { passive: true });
-  pg2.addEventListener('touchend', async () => {
-    if (!pulling) return;
-    pulling = false;
-    pg2.classList.remove('pull-active');
-    const i = $('iconPtrArrow'); if (i) i.style.transform = '';
-    if (teY - tsY > 80) {
-      const dot = $('iconServerDot'), txt = $('serverStatusText');
-      if (dot) dot.style.color = 'var(--orange)';
-      if (txt) { txt.style.color = 'var(--orange)'; txt.innerText = 'CHECKING...' }
-      await fetchServerStatus();
-      if (AppState.serverOnline) {
-        playSound('success');
-        if (dot) dot.style.color = 'var(--green)';
-        if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
-        toast('Server online', 'success');
-      } else {
-        playSound('error');
-        if (dot) dot.style.color = 'var(--red)';
-        if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
-        toast('Server offline', 'error');
-      }
-    }
-    tsY = 0; teY = 0;
-  });
-}
-
-/* GAME & MOD CONFIG (TÍNH NĂNG 6) */
+/* GAME & MOD CONFIG */
 function selectGame(name, pkg) {
   playSound('click'); haptic();
   AppState.currentGameName = name;
   AppState.currentGamePackage = pkg;
   $('detailGameName').innerText = name;
   
-  renderModConfig(); // Tự động load các Mod dựa vào cấp bậc
+  renderModConfig();
   navTo('page5');
 }
 
-// Tự động sinh danh sách Mod dựa vào Plan (VIP/PRO/FREE)
 function renderModConfig() {
   const container = $('modSelector');
   const plan = AppState.userPlan;
   
-  // Danh sách Mod mẫu
   const allMods = [
     { id: 'aimbot', name: 'Aimbot (Tự động ngắm)', minPlan: 'VIP' },
     { id: 'wallhack', name: 'Wallhack (Xuyên tường)', minPlan: 'PRO' },
@@ -1266,7 +1157,6 @@ function renderModConfig() {
 
   let html = '';
   allMods.forEach(mod => {
-    // Logic phân quyền: Free không được dùng mod có minPlan là PRO/VIP
     const isLocked = (plan === 'FREE' && mod.minPlan !== 'FREE') || (plan === 'PRO' && mod.minPlan === 'VIP');
     const checked = isLocked ? 'disabled' : 'checked';
     const opacity = isLocked ? '0.5' : '1';
@@ -1289,7 +1179,7 @@ function toggleInject() {
   $('injectedBadge').classList.toggle('glow', on);
   if (on) {
     updateDeviceDisplays();
-    renderModConfig(); // Render lại khi bật
+    renderModConfig();
   }
 }
 
@@ -1364,11 +1254,9 @@ function clearFile() {
   playSound('click');
 }
 
-/* MOD LOADING & INJECT */
 async function startModLoading(title) {
   playSound('click'); haptic();
   
-  // Thu thập các Mod đã chọn
   const selectedMods = [];
   document.querySelectorAll('.mod-check').forEach(cb => {
     if (cb.checked) selectedMods.push(cb.id.replace('mod-', ''));
@@ -1435,15 +1323,6 @@ async function logout() {
   toast('Đã đăng xuất', 'info');
   setTimeout(() => location.reload(), 500);
 }
-
-document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.key === 'Enter') {
-    if ($('page1').classList.contains('active')) checkKey();
-    else if ($('page3').classList.contains('active')) confirmDevice();
-  }
-  if (e.key === 'Escape') { closeModal(); closeSheet() }
-  if (e.ctrlKey && e.shiftKey && e.key === 'D') { e.preventDefault(); toggleTheme() }
-});
 </script>
 </body>
 </html>
