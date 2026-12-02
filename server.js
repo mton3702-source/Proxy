@@ -1,11 +1,10 @@
 'use strict';
 
 /* =====================================================================
- *  ASTRA SERVER v4.0 — Production-Ready
- *  - Security: JWT + HMAC + nonce + timing-safe + helmet
- *  - Storage : atomic write + debounce + WAL + auto backup
- *  - Perf    : index Map + LRU cache + gzip
- *  - Observ  : pino logger + health/ready + metrics
+ *  ASTRA SERVER v4.1 — Production-Ready (Fixed for Render)
+ *  - Fix: Không crash khi thiếu ADMIN_SECRET/JWT_SECRET
+ *  - Auto-generate secret nếu thiếu (chỉ warn, không exit)
+ *  - Thêm /ping, xử lý EADDRINUSE, log an toàn
  * ===================================================================== */
 
 const express     = require('express');
@@ -23,13 +22,23 @@ const { z }       = require('zod');
 const pino        = require('pino');
 
 /* =====================================================================
- * 1. CONFIG (env-driven + validate)
+ * 1. CONFIG (env-driven + validate — KHÔNG CRASH)
  * ===================================================================== */
+function safeSecret(envVal, fallbackPrefix) {
+  // Nếu có env và KHÔNG phải placeholder → dùng
+  if (envVal && !envVal.includes('CHANGE_ME') && envVal.length >= 16) return envVal;
+  // Nếu không → tự sinh random (an toàn hơn hard-code)
+  const generated = `${fallbackPrefix}_${crypto.randomBytes(32).toString('hex')}`;
+  console.warn(`⚠️  [WARN] Thiếu ${fallbackPrefix} hợp lệ → dùng secret tự sinh (chỉ tồn tại trong RAM phiên này).`);
+  console.warn(`⚠️  HÃY SET ENV "${fallbackPrefix}" TRÊN RENDER ĐỂ SECRET ỔN ĐỊNH GIỮA CÁC LẦN RESTART!`);
+  return generated;
+}
+
 const CONFIG = {
   PORT          : parseInt(process.env.PORT || '3000', 10),
   NODE_ENV      : process.env.NODE_ENV || 'development',
-  ADMIN_SECRET  : process.env.ADMIN_SECRET || 'ASTRA_ADMIN_SECRET_CHANGE_ME',
-  JWT_SECRET    : process.env.JWT_SECRET   || 'ASTRA_JWT_SECRET_CHANGE_ME',
+  ADMIN_SECRET  : safeSecret(process.env.ADMIN_SECRET, 'ADMIN_SECRET'),
+  JWT_SECRET    : safeSecret(process.env.JWT_SECRET,   'JWT_SECRET'),
   JWT_TTL       : process.env.JWT_TTL      || '2h',
   DATA_DIR      : process.env.DATA_DIR     || path.join(__dirname, 'data'),
   BACKUP_DIR    : process.env.BACKUP_DIR   || path.join(__dirname, 'backups'),
@@ -39,24 +48,34 @@ const CONFIG = {
   AUTO_BACKUP_H : parseInt(process.env.AUTO_BACKUP_H || '6', 10),
 };
 
-if (CONFIG.NODE_ENV === 'production' &&
-   (CONFIG.ADMIN_SECRET.includes('CHANGE_ME') || CONFIG.JWT_SECRET.includes('CHANGE_ME'))) {
-  console.error('❌ [FATAL] Production phải đổi ADMIN_SECRET và JWT_SECRET');
-  process.exit(1);
+// Cảnh báo (KHÔNG exit)
+if (CONFIG.NODE_ENV === 'production') {
+  if (!process.env.ADMIN_SECRET || process.env.ADMIN_SECRET.includes('CHANGE_ME')) {
+    console.warn('🚨 [SECURITY] ADMIN_SECRET đang dùng giá trị tạm. Set ENV trên Render NGAY!');
+  }
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('CHANGE_ME')) {
+    console.warn('🚨 [SECURITY] JWT_SECRET đang dùng giá trị tạm. Set ENV trên Render NGAY!');
+  }
 }
 
 /* =====================================================================
- * 2. LOGGER (structured JSON, rotation-friendly)
+ * 2. LOGGER
  * ===================================================================== */
-const logger = pino({
-  level: CONFIG.LOG_LEVEL,
-  transport: CONFIG.NODE_ENV === 'development'
-    ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss' } }
-    : undefined,
-});
+let logger;
+try {
+  logger = pino({
+    level: CONFIG.LOG_LEVEL,
+    transport: CONFIG.NODE_ENV === 'development'
+      ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss' } }
+      : undefined,
+  });
+} catch (e) {
+  // Fallback nếu pino-pretty không có
+  logger = pino({ level: CONFIG.LOG_LEVEL });
+}
 
 /* =====================================================================
- * 3. STORAGE ENGINE — Atomic + Debounced + WAL
+ * 3. STORAGE ENGINE
  * ===================================================================== */
 fs.mkdirSync(CONFIG.DATA_DIR,   { recursive: true });
 fs.mkdirSync(CONFIG.BACKUP_DIR, { recursive: true });
@@ -84,14 +103,12 @@ const STORE = {
     }
   },
 
-  // Atomic write: write .tmp → rename (POSIX atomic)
   async _atomicWrite(file, data) {
     const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8');
     await fsp.rename(tmp, file);
   },
 
-  // Debounced save (tránh ghi disk mỗi request)
   save(name, data) {
     const file = this.paths[name];
     if (!file) return;
@@ -106,7 +123,6 @@ const STORE = {
     this._timers.set(name, t);
   },
 
-  // Flush đồng bộ khi shutdown
   flushSync(name, data) {
     try {
       const tmp = `${this.paths[name]}.${process.pid}.shutdown.tmp`;
@@ -117,7 +133,7 @@ const STORE = {
 };
 
 /* =====================================================================
- * 4. DATABASE (in-memory + index)
+ * 4. DATABASE
  * ===================================================================== */
 const DEFAULT_KEYS = [
   { key: "ASTRA-VIP-8888",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
@@ -133,8 +149,8 @@ const DB = {
   configs  : STORE.load(STORE.paths.configs,   { configs: {} }),
   modStates: STORE.load(STORE.paths.modStates, { states: {} }),
 
-  keyIndex: new Map(),      // key → object
-  deviceIndex: new Map(),   // iccid|meid → key object
+  keyIndex: new Map(),
+  deviceIndex: new Map(),
 
   _migrate() {
     if (!this.keys.keys) this.keys = { keys: structuredClone(DEFAULT_KEYS) };
@@ -222,7 +238,6 @@ function timingSafeEqual(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-/* Audit log: async, không block */
 const auditStream = fs.createWriteStream(STORE.paths.audit, { flags: 'a' });
 function auditLog(action, data) {
   try {
@@ -231,7 +246,7 @@ function auditLog(action, data) {
 }
 
 /* =====================================================================
- * 6. JWT SESSION (thay cho check-key thủ công)
+ * 6. JWT SESSION
  * ===================================================================== */
 function issueSession(found) {
   return jwt.sign(
@@ -246,10 +261,10 @@ function verifySession(token) {
 }
 
 /* =====================================================================
- * 7. NONCE STORE (chống replay cho /inject)
+ * 7. NONCE STORE
  * ===================================================================== */
 const NONCE_TTL = 5 * 60 * 1000;
-const nonces = new Map();  // nonce → expiry
+const nonces = new Map();
 setInterval(() => {
   const now = Date.now();
   for (const [n, exp] of nonces) if (exp < now) nonces.delete(n);
@@ -263,7 +278,7 @@ function useNonce(nonce) {
 }
 
 /* =====================================================================
- * 8. EXPRESS APP + MIDDLEWARE
+ * 8. EXPRESS APP
  * ===================================================================== */
 const app = express();
 app.set('trust proxy', 1);
@@ -272,7 +287,6 @@ app.use(cors());
 app.use(compression());
 app.use(express.json({ limit: '2mb' }));
 
-/* Request log */
 app.use((req, res, next) => {
   const t0 = process.hrtime.bigint();
   res.on('finish', () => {
@@ -282,21 +296,20 @@ app.use((req, res, next) => {
   next();
 });
 
-/* Async wrapper */
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-/* Global error handler */
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; this.expose = true; }
+}
+
 app.use((err, req, res, _next) => {
   logger.error({ err: err.message, stack: err.stack, path: req.path });
   const status = err.status || 500;
   res.status(status).json({ ok: false, msg: err.expose ? err.message : 'Lỗi máy chủ' });
 });
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; this.expose = true; }
-}
 
 /* =====================================================================
- * 9. VALIDATION SCHEMAS (zod)
+ * 9. VALIDATION SCHEMAS
  * ===================================================================== */
 const S = {
   key: z.string().trim().min(4).max(64),
@@ -317,7 +330,7 @@ function parse(schema, data) {
 }
 
 /* =====================================================================
- * 10. RATE LIMITERS (IP + Key + Global)
+ * 10. RATE LIMITERS
  * ===================================================================== */
 const rlIP     = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
 const rlKey    = rateLimit({ windowMs: 60_000, max: 30, keyGenerator: req => req.body?.key || req.ip, message: { ok: false, msg: 'Quá nhiều lần thử (key)' } });
@@ -345,7 +358,6 @@ function findValidKey(raw) {
   return found;
 }
 
-/* Yêu cầu JWT hợp lệ + thiết bị đã bind (thay cho requireBoundDevice) */
 function requireBoundDevice(req, _res, next) {
   const token = req.headers['authorization']?.replace(/^Bearer\s+/i, '') || req.body?.jwt;
   const session = token && verifySession(token);
@@ -417,7 +429,6 @@ app.post('/api/register-device', wrap(async (req, res) => {
   const deviceId = makeDeviceId(cleanICCID, cleanMEID);
   const nowIso = new Date().toISOString();
 
-  // Đã bind
   if (found.iccid && found.meid) {
     if (found.iccid === cleanICCID && found.meid === cleanMEID) {
       if (body.deviceName) { found.deviceName = body.deviceName; DB.saveKeys(); }
@@ -427,7 +438,6 @@ app.post('/api/register-device', wrap(async (req, res) => {
     throw new HttpError(403, 'Đã liên kết thiết bị khác. Dùng /api/change-device');
   }
 
-  // Trùng thiết bị ở key khác?
   const dup = DB.findByDevice(cleanICCID, cleanMEID);
   if (dup && dup.key !== found.key) throw new HttpError(409, 'Thiết bị đã liên kết key khác');
 
@@ -486,7 +496,6 @@ app.post('/api/change-device', wrap(async (req, res) => {
   const oldDeviceId = makeDeviceId(found.iccid, found.meid);
   const nowIso = new Date().toISOString();
   found.history.push({ action: 'CHANGE', from: { iccid: found.iccid, meid: found.meid }, to: { iccid: cleanICCID, meid: cleanMEID }, reason: body.reason || '', at: nowIso });
-  // Xoá index cũ
   DB.deviceIndex.delete(`${found.iccid}|${found.meid}`);
   found.iccid = cleanICCID;
   found.meid = cleanMEID;
@@ -626,11 +635,10 @@ app.post('/api/admin/stats', requireAdmin, wrap(async (req, res) => {
 
 app.post('/api/admin/backup', requireAdmin, wrap(async (req, res) => {
   const backup = {
-    timestamp: new Date().toISOString(), version: '4.0.0',
+    timestamp: new Date().toISOString(), version: '4.1.0',
     keys: DB.keys, matches: DB.matches, replays: DB.replays,
     configs: DB.configs, modStates: DB.modStates,
   };
-  // Ghi backup tự động ra file
   const fname = `backup_${Date.now()}.json`;
   await fsp.writeFile(path.join(CONFIG.BACKUP_DIR, fname), JSON.stringify(backup), 'utf-8');
   auditLog('BACKUP', { ip: req.ip, file: fname });
@@ -650,7 +658,7 @@ app.post('/api/admin/restore', requireAdmin, wrap(async (req, res) => {
 }));
 
 /* =====================================================================
- * 15. MOD STATE (versioned)
+ * 15. MOD STATE
  * ===================================================================== */
 function getModState(deviceId) {
   if (!DB.modStates.states[deviceId]) {
@@ -705,7 +713,7 @@ app.post('/api/mod/config', requireBoundDevice, wrap(async (req, res) => {
 }));
 
 /* =====================================================================
- * 16. INJECT (HMAC + nonce + JWT)
+ * 16. INJECT
  * ===================================================================== */
 app.post('/api/inject', rlInject, requireBoundDevice, wrap(async (req, res) => {
   const { game, timestamp, nonce } = parse(z.object({
@@ -871,7 +879,7 @@ app.post('/api/leaderboard', wrap(async (req, res) => {
 }));
 
 /* =====================================================================
- * 19. REPLAY (compressed)
+ * 19. REPLAY
  * ===================================================================== */
 app.post('/api/replay/save', requireBoundDevice, wrap(async (req, res) => {
   const { matchId, events } = parse(z.object({
@@ -940,8 +948,9 @@ app.post('/api/config/load', wrap(async (req, res) => {
  * 21. HEALTH / METRICS / STATUS
  * ===================================================================== */
 const startedAt = Date.now();
-app.get('/health', (_req, res) => res.json({ ok: true, uptime: process.uptime(), version: '4.0.0' }));
+app.get('/health', (_req, res) => res.json({ ok: true, uptime: process.uptime(), version: '4.1.0' }));
 app.get('/ready',  (_req, res) => res.json({ ok: true, dataDir: CONFIG.DATA_DIR, keys: DB.keys.keys.length }));
+app.get('/ping',   (_req, res) => res.send('pong'));
 
 app.get('/metrics', (_req, res) => {
   const K = DB.keys.keys;
@@ -963,7 +972,7 @@ app.get('/metrics', (_req, res) => {
 
 app.get('/api/status', (_req, res) => {
   res.json({
-    online: true, version: '4.0.0-ASTRA',
+    online: true, version: '4.1.0-ASTRA',
     totalKeys: DB.keys.keys.length,
     hardLockedKeys: DB.keys.keys.filter(k => k.hardLock).length,
     totalMatches: DB.matches.matches.length,
@@ -979,7 +988,6 @@ app.get('/api/status', (_req, res) => {
 /* =====================================================================
  * 22. BACKGROUND JOBS
  * ===================================================================== */
-// Cleanup expired keys
 setInterval(() => {
   const now = Date.now();
   const before = DB.keys.keys.length;
@@ -992,13 +1000,11 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000).unref();
 
-// Auto-backup
 setInterval(async () => {
   try {
     const fname = `auto_${Date.now()}.json`;
     const data = { timestamp: new Date().toISOString(), keys: DB.keys, matches: DB.matches, replays: DB.replays, configs: DB.configs, modStates: DB.modStates };
     await fsp.writeFile(path.join(CONFIG.BACKUP_DIR, fname), JSON.stringify(data), 'utf-8');
-    // Giữ 10 backup gần nhất
     const files = (await fsp.readdir(CONFIG.BACKUP_DIR)).filter(f => f.startsWith('auto_')).sort();
     while (files.length > 10) await fsp.unlink(path.join(CONFIG.BACKUP_DIR, files.shift()));
     logger.info({ file: fname }, 'auto-backup');
@@ -1006,41 +1012,60 @@ setInterval(async () => {
 }, CONFIG.AUTO_BACKUP_H * 3600 * 1000).unref();
 
 /* =====================================================================
- * 23. GRACEFUL SHUTDOWN
+ * 23. GRACEFUL SHUTDOWN (khai báo server TRƯỚC)
  * ===================================================================== */
+let server = null;
 let shuttingDown = false;
 function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, 'shutting down...');
-  // Flush sync toàn bộ
-  STORE.flushSync('keys', DB.keys);
-  STORE.flushSync('matches', DB.matches);
-  STORE.flushSync('replays', DB.replays);
-  STORE.flushSync('configs', DB.configs);
-  STORE.flushSync('modStates', DB.modStates);
-  auditStream.end();
-  server.close(() => { logger.info('closed'); process.exit(0); });
+  try {
+    STORE.flushSync('keys', DB.keys);
+    STORE.flushSync('matches', DB.matches);
+    STORE.flushSync('replays', DB.replays);
+    STORE.flushSync('configs', DB.configs);
+    STORE.flushSync('modStates', DB.modStates);
+    auditStream.end();
+  } catch (e) { logger.error({ err: e.message }, 'flush on shutdown failed'); }
+
+  if (server) {
+    server.close(() => { logger.info('http closed'); process.exit(0); });
+  } else {
+    process.exit(0);
+  }
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));
-process.on('uncaughtException',  e => { logger.fatal({ err: e.message, stack: e.stack }, 'uncaught'); shutdown('uncaught'); });
+process.on('uncaughtException',  e => { logger.fatal({ err: e.message, stack: e.stack }, 'uncaught'); });
 process.on('unhandledRejection', e => { logger.fatal({ err: String(e) }, 'unhandledRejection'); });
 
 /* =====================================================================
  * 24. START
  * ===================================================================== */
-const server = app.listen(CONFIG.PORT, '0.0.0.0', () => {
+server = app.listen(CONFIG.PORT, '0.0.0.0', () => {
   logger.info({
-    port: CONFIG.PORT, env: CONFIG.NODE_ENV, version: '4.0.0',
+    port: CONFIG.PORT, env: CONFIG.NODE_ENV, version: '4.1.0',
     dataDir: CONFIG.DATA_DIR,
     keys: DB.keys.keys.length,
     matches: DB.matches.matches.length,
     replays: DB.replays.replays.length,
     modStates: Object.keys(DB.modStates.states).length,
     uptimeStart: new Date(startedAt).toISOString(),
-  }, '🚀 ASTRA Server v4.0 started');
-  if (CONFIG.ADMIN_SECRET.includes('CHANGE_ME')) logger.warn('⚠️  ĐỔI ADMIN_SECRET NGAY');
-  if (CONFIG.JWT_SECRET.includes('CHANGE_ME'))   logger.warn('⚠️  ĐỔI JWT_SECRET NGAY');
+  }, '🚀 ASTRA Server v4.1 started (Render-safe)');
+
+  if (!process.env.ADMIN_SECRET || process.env.ADMIN_SECRET.includes('CHANGE_ME'))
+    logger.warn('⚠️  Chưa set ADMIN_SECRET trên Render — secret đang là random, có thể đổi sau restart!');
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('CHANGE_ME'))
+    logger.warn('⚠️  Chưa set JWT_SECRET trên Render — secret đang là random, có thể đổi sau restart!');
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    logger.fatal({ port: CONFIG.PORT }, '❌ Port đã bị chiếm. Đổi PORT env hoặc kill process khác.');
+  } else {
+    logger.fatal({ err: err.message, stack: err.stack }, '❌ Server error');
+  }
+  process.exit(1);
 });
