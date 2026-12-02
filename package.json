@@ -1,17 +1,11 @@
 {
   "name": "astra-server",
-  "version": "3.0.0",
-  "description": "ASTRA Key & Device Auth Server",
+  "version": "3.3.0",
   "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-  },
+  "scripts": { "start": "node server.js" },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.19.2"
-  },
-  "engines": {
-    "node": ">=18.0.0"
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.1.5"
   }
 }
