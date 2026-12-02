@@ -1,13 +1,3 @@
-'use strict';
-
-/* =====================================================================
- *  ⚡ ASTRA SERVER v4.2 — ALL-IN-ONE (Backend + Web Dashboard)
- *  - Security: JWT + HMAC + nonce + timing-safe + helmet
- *  - Storage : atomic write + debounce + auto backup + graceful shutdown
- *  - Perf    : index Map O(1) + LRU nonce + gzip + compression
- *  - Observ  : pino logger + /health /ready /metrics + SSE realtime
- *  - Web UI  : Dashboard nhúng trong server.js (không cần file riêng)
- * ===================================================================== */
 
 const express     = require('express');
 const crypto      = require('crypto');
