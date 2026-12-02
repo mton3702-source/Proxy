@@ -3,60 +3,63 @@ const crypto  = require('crypto');
 const cors    = require('cors');
 const fs      = require('fs');
 const path    = require('path');
+const rateLimit = require('express-rate-limit');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'ASTRA_ADMIN_SECRET_CHANGE_ME';
 
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 /* =====================================================================
  * 1. DATABASE
  * ===================================================================== */
 const DB_FILE = path.join(__dirname, 'keys.json');
+const MATCHES_FILE = path.join(__dirname, 'matches.json');
+const REPLAYS_FILE = path.join(__dirname, 'replays.json');
+const CONFIG_FILE = path.join(__dirname, 'configs.json');
 
 const DEFAULT_KEYS = [
-  { key: "ASTRA-VIP-UAD6",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
+  { key: "ASTRA-VIP-8888",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
   { key: "ASTRA-VIP-9999",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
   { key: "ASTRA-PRO-1111",  plan: "PRO",  durationDays: 14, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: false, registeredAt: null, history: [] },
   { key: "ASTRA-FREE-0000", plan: "FREE", durationDays: 3,  used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 1, hardLock: true,  registeredAt: null, history: [] }
 ];
 
-function loadDB() {
+function loadJSON(file, fallback) {
   try {
-    if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
-      const data = JSON.parse(raw);
-      if (Array.isArray(data.keys)) {
-        // Tự migrate: thêm hardLock nếu thiếu
-        data.keys.forEach(k => {
-          if (typeof k.hardLock === 'undefined') k.hardLock = false;
-          if (typeof k.changeCount === 'undefined') k.changeCount = 0;
-          if (typeof k.maxChanges === 'undefined') k.maxChanges = 3;
-          if (!Array.isArray(k.history)) k.history = [];
-        });
-        return data;
-      }
-      console.error('[DB] keys.json thiếu mảng "keys", dùng default.');
+    if (fs.existsSync(file)) {
+      const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      return data;
     }
-  } catch (e) {
-    console.error('[DB] Lỗi đọc keys.json:', e.message, '→ dùng default.');
-  }
-  const fresh = { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) };
-  fs.writeFileSync(DB_FILE, JSON.stringify(fresh, null, 2), 'utf-8');
-  return fresh;
+  } catch (e) { console.error('[DB] Load error:', file, e.message); }
+  return fallback;
+}
+function saveJSON(file, data) {
+  try { fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8'); }
+  catch (e) { console.error('[DB] Save error:', file, e.message); }
 }
 
-function saveDB() {
-  try {
-    fs.writeFileSync(DB_FILE, JSON.stringify(KEYS_DB, null, 2), 'utf-8');
-  } catch (e) {
-    console.error('[DB] Lỗi ghi keys.json:', e.message);
-  }
-}
+let KEYS_DB = loadJSON(DB_FILE, { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) });
+let MATCHES_DB = loadJSON(MATCHES_FILE, { matches: [] });
+let REPLAYS_DB = loadJSON(REPLAYS_FILE, { replays: [] });
+let CONFIGS_DB = loadJSON(CONFIG_FILE, { configs: {} });
 
-let KEYS_DB = loadDB();
+if (!KEYS_DB.keys) KEYS_DB = { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) };
+
+// Migrate keys cũ
+KEYS_DB.keys.forEach(k => {
+  if (typeof k.hardLock === 'undefined') k.hardLock = false;
+  if (typeof k.changeCount === 'undefined') k.changeCount = 0;
+  if (typeof k.maxChanges === 'undefined') k.maxChanges = 3;
+  if (!Array.isArray(k.history)) k.history = [];
+});
+
+function saveDB() { saveJSON(DB_FILE, KEYS_DB); }
+function saveMatches() { saveJSON(MATCHES_FILE, MATCHES_DB); }
+function saveReplays() { saveJSON(REPLAYS_FILE, REPLAYS_DB); }
+function saveConfigs() { saveJSON(CONFIG_FILE, CONFIGS_DB); }
 
 /* =====================================================================
  * 2. TIỆN ÍCH
@@ -65,460 +68,477 @@ function getHWID(req) {
   const raw = (req.headers['user-agent'] || '') + (req.ip || '') + (req.headers['accept-language'] || '');
   return crypto.createHash('sha256').update(raw).digest('hex').substring(0, 32);
 }
-
 function cleanExpiredKeys() {
   const now = Date.now();
   const before = KEYS_DB.keys.length;
   KEYS_DB.keys = KEYS_DB.keys.filter(k => !k.expiresAt || new Date(k.expiresAt).getTime() > now);
-  if (KEYS_DB.keys.length !== before) {
-    console.log(`[CLEAN] Đã xoá ${before - KEYS_DB.keys.length} key hết hạn`);
-    saveDB();
-  }
+  if (KEYS_DB.keys.length !== before) saveDB();
 }
 setInterval(cleanExpiredKeys, 60 * 60 * 1000);
 
-function normalizeICCID(raw) {
-  if (!raw) return null;
-  const s = String(raw).replace(/[\s-]/g, '');
-  return /^\d{19,20}$/.test(s) ? s : null;
-}
-
-function normalizeMEID(raw) {
-  if (!raw) return null;
-  const s = String(raw).replace(/[\s:-]/g, '').toUpperCase();
-  if (/^[0-9A-F]{14}$/.test(s)) return s;
-  if (/^\d{18}$/.test(s)) return s;
-  return null;
-}
-
-function makeDeviceId(iccid, meid) {
-  if (!iccid || !meid) return null;
-  return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase();
-}
-
-function findKeyByDevice(iccid, meid, excludeKey) {
-  return KEYS_DB.keys.find(k => k.key !== excludeKey && k.iccid === iccid && k.meid === meid);
-}
-
+function normalizeICCID(raw) { if (!raw) return null; const s = String(raw).replace(/[\s-]/g, ''); return /^\d{19,20}$/.test(s) ? s : null; }
+function normalizeMEID(raw) { if (!raw) return null; const s = String(raw).replace(/[\s:-]/g, '').toUpperCase(); if (/^[0-9A-F]{14}$/.test(s)) return s; if (/^\d{18}$/.test(s)) return s; return null; }
+function makeDeviceId(iccid, meid) { if (!iccid || !meid) return null; return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase(); }
+function findKeyByDevice(iccid, meid, excludeKey) { return KEYS_DB.keys.find(k => k.key !== excludeKey && k.iccid === iccid && k.meid === meid); }
 function findValidKey(keyRaw) {
   if (!keyRaw) return { error: { code: 400, msg: 'Thiếu key' } };
   const key = String(keyRaw).trim().toUpperCase();
   const found = KEYS_DB.keys.find(k => k.key === key);
   if (!found) return { error: { code: 404, msg: 'Key không tồn tại' } };
-  if (found.expiresAt && Date.now() > new Date(found.expiresAt).getTime()) {
-    return { error: { code: 403, msg: 'Key đã hết hạn' } };
-  }
+  if (found.expiresAt && Date.now() > new Date(found.expiresAt).getTime()) return { error: { code: 403, msg: 'Key đã hết hạn' } };
   return { found };
+}
+function generateKeyString(prefix = 'ASTRA', plan = 'VIP', length = 8) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < length; i++) s += chars[crypto.randomInt(0, chars.length)];
+  return `${prefix}-${plan}-${s}`;
+}
+function auditLog(action, data) {
+  try {
+    const log = { t: new Date().toISOString(), action, ...data };
+    fs.appendFileSync(path.join(__dirname, 'audit.log'), JSON.stringify(log) + '\n', 'utf-8');
+  } catch {}
 }
 
 /* =====================================================================
- * 3. MIDDLEWARE
+ * 3. RATE LIMIT
+ * ===================================================================== */
+const keyLimiter = rateLimit({ windowMs: 60*1000, max: 15, message: { ok: false, msg: 'Quá nhiều lần thử. Đợi 1 phút.' } });
+const injectLimiter = rateLimit({ windowMs: 60*1000, max: 30, message: { ok: false, msg: 'Quá nhiều inject.' } });
+const aimlockLimiter = rateLimit({ windowMs: 1000, max: 60, message: { ok: false, msg: 'Aimlock quá nhanh' } });
+
+/* =====================================================================
+ * 4. MIDDLEWARE
  * ===================================================================== */
 function requireBoundDevice(req, res, next) {
   const { key } = req.body || {};
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  if (!found.iccid || !found.meid) {
-    return res.status(403).json({ ok: false, msg: 'Chưa đăng ký thiết bị. Dùng /api/register-device trước.' });
-  }
+  if (!found.iccid || !found.meid) return res.status(403).json({ ok: false, msg: 'Chưa đăng ký thiết bị. Dùng /api/register-device.' });
   req.boundKey = found;
   next();
 }
-
 function requireAdmin(req, res, next) {
   const { adminSecret } = req.body || {};
-  if (adminSecret !== ADMIN_SECRET) {
-    return res.status(403).json({ ok: false, msg: 'Không có quyền (adminSecret sai)' });
-  }
+  if (adminSecret !== ADMIN_SECRET) return res.status(403).json({ ok: false, msg: 'Không có quyền' });
   next();
 }
 
 /* =====================================================================
- * 4. ROUTES - KEY / DEVICE
+ * 5. CONSTANTS
  * ===================================================================== */
-app.post('/api/check-key', (req, res) => {
+const MOD_PLAN_REQUIRED = { aimbot: 'VIP', wallhack: 'PRO', speed: 'FREE', antiban: 'PRO', fly: 'VIP', norecoil: 'PRO', magicbullet: 'VIP' };
+const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
+const SUPPORTED_GAMES = ['com.garena.game.kgvn', 'com.garena.game.lienquan', 'com.tencent.ig', 'com.dts.freefireth'];
+
+/* =====================================================================
+ * 6. ROUTES - KEY / DEVICE
+ * ===================================================================== */
+app.post('/api/check-key', keyLimiter, (req, res) => {
   const { key } = req.body || {};
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
   if (!found.used) {
     found.used = true;
-    const ms = found.durationDays * 24 * 60 * 60 * 1000;
-    found.expiresAt = new Date(Date.now() + ms).toISOString();
+    found.expiresAt = new Date(Date.now() + found.durationDays * 86400000).toISOString();
     saveDB();
-    console.log(`[CHECK] Kích hoạt key ${found.key} (${found.plan}) đến ${found.expiresAt}`);
   }
-
   return res.json({
-    ok: true,
-    msg: 'Xác thực thành công',
-    expire: new Date(found.expiresAt).getTime(),
-    plan: found.plan,
+    ok: true, msg: 'OK',
+    expire: new Date(found.expiresAt).getTime(), plan: found.plan,
     isDeviceRegistered: !!(found.iccid && found.meid),
     deviceId: found.iccid ? makeDeviceId(found.iccid, found.meid) : null,
     deviceName: found.deviceName || null,
     hardLock: !!found.hardLock,
-    changeCount: found.changeCount || 0,
-    maxChanges: found.maxChanges,
-    remainChanges: found.hardLock ? 0 : Math.max(0, (found.maxChanges || 0) - (found.changeCount || 0))
+    changeCount: found.changeCount || 0, maxChanges: found.maxChanges,
+    remainChanges: found.hardLock ? 0 : Math.max(0, (found.maxChanges||0) - (found.changeCount||0))
   });
 });
 
 app.post('/api/register-device', (req, res) => {
   const { key, iccid, meid, deviceName, hwid } = req.body || {};
-
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  const cleanICCID = normalizeICCID(iccid);
-  const cleanMEID  = normalizeMEID(meid);
-  if (!cleanICCID) return res.status(400).json({ ok: false, msg: 'ICCID không hợp lệ (cần 19-20 chữ số)' });
-  if (!cleanMEID)  return res.status(400).json({ ok: false, msg: 'MEID không hợp lệ (14 hex hoặc 18 số)' });
-
+  const cleanICCID = normalizeICCID(iccid), cleanMEID = normalizeMEID(meid);
+  if (!cleanICCID) return res.status(400).json({ ok: false, msg: 'ICCID không hợp lệ' });
+  if (!cleanMEID) return res.status(400).json({ ok: false, msg: 'MEID không hợp lệ' });
   const deviceId = makeDeviceId(cleanICCID, cleanMEID);
-  const nowIso   = new Date().toISOString();
-
+  const nowIso = new Date().toISOString();
   if (found.iccid && found.meid) {
     if (found.iccid === cleanICCID && found.meid === cleanMEID) {
       if (deviceName) { found.deviceName = String(deviceName).substring(0, 50); saveDB(); }
-      return res.json({
-        ok: true,
-        msg: 'Thiết bị đã liên kết đúng với key',
-        deviceId,
-        deviceName: found.deviceName || 'iPhone',
-        registeredAt: found.registeredAt,
-        hardLock: !!found.hardLock,
-        changeCount: found.changeCount || 0,
-        maxChanges: found.maxChanges
-      });
+      return res.json({ ok: true, msg: 'Đã liên kết đúng', deviceId, deviceName: found.deviceName || 'iPhone', registeredAt: found.registeredAt, hardLock: !!found.hardLock, changeCount: found.changeCount || 0, maxChanges: found.maxChanges });
     }
-    if (found.hardLock) {
-      return res.status(423).json({
-        ok: false,
-        msg: '🔒 Key này đã KHÓA CỨNG vào thiết bị khác. Không thể đăng ký thiết bị mới.',
-        linkedDeviceId: makeDeviceId(found.iccid, found.meid),
-        hardLock: true
-      });
-    }
-    return res.status(403).json({
-      ok: false,
-      msg: 'Key này đã liên kết với thiết bị khác! Dùng /api/change-device nếu muốn đổi.',
-      linkedDeviceId: makeDeviceId(found.iccid, found.meid)
-    });
+    if (found.hardLock) return res.status(423).json({ ok: false, msg: '🔒 Đã KHÓA CỨNG thiết bị khác', linkedDeviceId: makeDeviceId(found.iccid, found.meid), hardLock: true });
+    return res.status(403).json({ ok: false, msg: 'Đã liên kết thiết bị khác. Dùng /api/change-device', linkedDeviceId: makeDeviceId(found.iccid, found.meid) });
   }
-
   const dup = findKeyByDevice(cleanICCID, cleanMEID, found.key);
-  if (dup) {
-    return res.status(409).json({
-      ok: false,
-      msg: 'Thiết bị này đã được liên kết với một key khác!',
-      conflictKeyPlan: dup.plan
-    });
-  }
-
-  found.iccid        = cleanICCID;
-  found.meid         = cleanMEID;
-  found.deviceName   = (deviceName || 'iPhone').substring(0, 50);
-  found.hwid         = hwid || getHWID(req);
+  if (dup) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết key khác', conflictKeyPlan: dup.plan });
+  found.iccid = cleanICCID; found.meid = cleanMEID;
+  found.deviceName = (deviceName || 'iPhone').substring(0, 50);
+  found.hwid = hwid || getHWID(req);
   found.registeredAt = nowIso;
   found.history.push({ action: 'REGISTER', iccid: cleanICCID, meid: cleanMEID, hardLock: !!found.hardLock, at: nowIso });
   saveDB();
-
-  console.log(`[REG] Key ${found.key} đăng ký thiết bị ${found.deviceName} (${deviceId}) - hardLock=${!!found.hardLock}`);
-
-  return res.json({
-    ok: true,
-    msg: found.hardLock ? 'Đăng ký thiết bị thành công (đã KHÓA CỨNG)' : 'Đăng ký thiết bị thành công',
-    deviceId,
-    deviceName: found.deviceName,
-    registeredAt: found.registeredAt,
-    hardLock: !!found.hardLock,
-    changeCount: 0,
-    maxChanges: found.maxChanges
-  });
+  return res.json({ ok: true, msg: found.hardLock ? 'Đăng ký OK (KHÓA CỨNG)' : 'Đăng ký OK', deviceId, deviceName: found.deviceName, registeredAt: found.registeredAt, hardLock: !!found.hardLock, changeCount: 0, maxChanges: found.maxChanges });
 });
 
 app.post('/api/device-info', (req, res) => {
   const { key } = req.body || {};
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  if (!found.iccid) {
-    return res.json({ ok: true, bound: false, hardLock: !!found.hardLock, msg: 'Key chưa liên kết thiết bị' });
-  }
-
+  if (!found.iccid) return res.json({ ok: true, bound: false, hardLock: !!found.hardLock, msg: 'Chưa liên kết' });
   return res.json({
-    ok: true,
-    bound: true,
+    ok: true, bound: true,
     deviceId: makeDeviceId(found.iccid, found.meid),
     deviceName: found.deviceName,
-    iccidMasked: found.iccid.slice(0, 4) + '****' + found.iccid.slice(-4),
-    meidMasked: found.meid.slice(0, 4) + '****' + found.meid.slice(-4),
+    iccidMasked: found.iccid.slice(0,4) + '****' + found.iccid.slice(-4),
+    meidMasked: found.meid.slice(0,4) + '****' + found.meid.slice(-4),
     registeredAt: found.registeredAt,
     hardLock: !!found.hardLock,
-    changeCount: found.changeCount || 0,
-    maxChanges: found.maxChanges,
+    changeCount: found.changeCount || 0, maxChanges: found.maxChanges,
     remainChanges: found.hardLock ? 0 : Math.max(0, found.maxChanges - (found.changeCount || 0))
   });
 });
 
 app.post('/api/change-device', (req, res) => {
   const { key, iccid, meid, deviceName, reason } = req.body || {};
-
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  if (!found.iccid) {
-    return res.status(400).json({ ok: false, msg: 'Key chưa đăng ký thiết bị. Dùng /api/register-device trước.' });
-  }
-
-  // ========== CHẶN KHÓA CỨNG ==========
-  if (found.hardLock) {
-    return res.status(423).json({
-      ok: false,
-      msg: '🔒 Key này đã KHÓA CỨNG vào thiết bị. Không thể đổi. Liên hệ admin để gỡ (/api/unbind).',
-      hardLock: true,
-      deviceId: makeDeviceId(found.iccid, found.meid)
-    });
-  }
-
-  const cleanICCID = normalizeICCID(iccid);
-  const cleanMEID  = normalizeMEID(meid);
-  if (!cleanICCID || !cleanMEID) {
-    return res.status(400).json({ ok: false, msg: 'ICCID/MEID không hợp lệ' });
-  }
-
-  if (found.iccid === cleanICCID && found.meid === cleanMEID) {
-    return res.json({ ok: true, msg: 'Thiết bị mới trùng thiết bị hiện tại', deviceId: makeDeviceId(cleanICCID, cleanMEID) });
-  }
-
+  if (!found.iccid) return res.status(400).json({ ok: false, msg: 'Chưa đăng ký thiết bị' });
+  if (found.hardLock) return res.status(423).json({ ok: false, msg: '🔒 KHÓA CỨNG. Liên hệ admin.', hardLock: true, deviceId: makeDeviceId(found.iccid, found.meid) });
+  const cleanICCID = normalizeICCID(iccid), cleanMEID = normalizeMEID(meid);
+  if (!cleanICCID || !cleanMEID) return res.status(400).json({ ok: false, msg: 'ICCID/MEID không hợp lệ' });
+  if (found.iccid === cleanICCID && found.meid === cleanMEID) return res.json({ ok: true, msg: 'Trùng thiết bị hiện tại', deviceId: makeDeviceId(cleanICCID, cleanMEID) });
   found.changeCount = found.changeCount || 0;
-  if (found.changeCount >= found.maxChanges) {
-    return res.status(429).json({
-      ok: false,
-      msg: `Đã vượt quá số lần đổi thiết bị (${found.maxChanges})`,
-      changeCount: found.changeCount,
-      maxChanges: found.maxChanges
-    });
-  }
-
+  if (found.changeCount >= found.maxChanges) return res.status(429).json({ ok: false, msg: `Đã đổi tối đa (${found.maxChanges} lần)`, changeCount: found.changeCount, maxChanges: found.maxChanges });
   const dup = findKeyByDevice(cleanICCID, cleanMEID, found.key);
-  if (dup) {
-    return res.status(409).json({ ok: false, msg: 'Thiết bị mới đã được liên kết với key khác!' });
-  }
-
+  if (dup) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết key khác' });
   const nowIso = new Date().toISOString();
   const oldDeviceId = makeDeviceId(found.iccid, found.meid);
-
-  found.history.push({
-    action: 'CHANGE',
-    from: { iccid: found.iccid, meid: found.meid },
-    to:   { iccid: cleanICCID, meid: cleanMEID },
-    reason: (reason || '').substring(0, 200),
-    at: nowIso
-  });
-
-  found.iccid       = cleanICCID;
-  found.meid        = cleanMEID;
-  found.deviceName  = (deviceName || found.deviceName || 'iPhone').substring(0, 50);
+  found.history.push({ action: 'CHANGE', from: { iccid: found.iccid, meid: found.meid }, to: { iccid: cleanICCID, meid: cleanMEID }, reason: (reason || '').substring(0, 200), at: nowIso });
+  found.iccid = cleanICCID; found.meid = cleanMEID;
+  found.deviceName = (deviceName || found.deviceName || 'iPhone').substring(0, 50);
   found.changeCount += 1;
   saveDB();
-
-  const newDeviceId = makeDeviceId(cleanICCID, cleanMEID);
-
-  console.log(`[CHANGE] Key ${found.key}: ${oldDeviceId} → ${newDeviceId} (${found.changeCount}/${found.maxChanges})`);
-
-  return res.json({
-    ok: true,
-    msg: 'Đổi thiết bị thành công',
-    oldDeviceId,
-    newDeviceId,
-    changeCount: found.changeCount,
-    maxChanges: found.maxChanges,
-    remainChanges: found.maxChanges - found.changeCount,
-    deviceName: found.deviceName
-  });
+  return res.json({ ok: true, msg: 'Đổi OK', oldDeviceId, newDeviceId: makeDeviceId(cleanICCID, cleanMEID), changeCount: found.changeCount, maxChanges: found.maxChanges, remainChanges: found.maxChanges - found.changeCount, deviceName: found.deviceName });
 });
 
 app.post('/api/unbind', requireAdmin, (req, res) => {
   const { key, resetHardLock } = req.body || {};
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  if (!found.iccid) {
-    return res.json({ ok: true, msg: 'Key vốn chưa liên kết thiết bị' });
-  }
-
+  if (!found.iccid) return res.json({ ok: true, msg: 'Chưa liên kết' });
   const oldDeviceId = makeDeviceId(found.iccid, found.meid);
   const nowIso = new Date().toISOString();
   const wasHardLock = !!found.hardLock;
-
   found.history.push({ action: 'UNBIND', iccid: found.iccid, meid: found.meid, hardLock: wasHardLock, at: nowIso });
-  found.iccid        = null;
-  found.meid         = null;
-  found.deviceName   = null;
-  found.registeredAt = null;
-  found.changeCount  = 0;
-
-  // resetHardLock: true → gỡ luôn khóa cứng (mặc định giữ nguyên)
-  if (resetHardLock === true) {
-    found.hardLock = false;
-    found.history.push({ action: 'RESET_HARDLOCK', at: nowIso });
-  }
-
+  found.iccid = null; found.meid = null; found.deviceName = null; found.registeredAt = null; found.changeCount = 0;
+  if (resetHardLock === true) { found.hardLock = false; found.history.push({ action: 'RESET_HARDLOCK', at: nowIso }); }
   saveDB();
-
-  console.log(`[UNBIND] Admin gỡ key ${found.key} khỏi thiết bị ${oldDeviceId}${resetHardLock ? ' + reset hardLock' : ''}`);
-
-  return res.json({
-    ok: true,
-    msg: 'Đã gỡ liên kết thiết bị' + (resetHardLock ? ' + reset khóa cứng' : ''),
-    oldDeviceId,
-    wasHardLock,
-    hardLock: !!found.hardLock
-  });
+  auditLog('UNBIND', { ip: req.ip, key: found.key, wasHardLock });
+  return res.json({ ok: true, msg: 'Đã unbind', oldDeviceId, wasHardLock, hardLock: !!found.hardLock });
 });
 
-/* ========== ENDPOINT MỚI: BẬT/TẮT KHÓA CỨNG (ADMIN) ========== */
+/* =====================================================================
+ * 7. ADMIN - FULL SUITE
+ * ===================================================================== */
 app.post('/api/admin/set-hardlock', requireAdmin, (req, res) => {
   const { key, hardLock } = req.body || {};
-  if (typeof hardLock !== 'boolean') {
-    return res.status(400).json({ ok: false, msg: 'Tham số "hardLock" phải là true/false' });
-  }
-
+  if (typeof hardLock !== 'boolean') return res.status(400).json({ ok: false, msg: 'hardLock phải true/false' });
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
   const old = !!found.hardLock;
   found.hardLock = hardLock;
   found.history.push({ action: 'SET_HARDLOCK', from: old, to: hardLock, at: new Date().toISOString() });
   saveDB();
-
-  console.log(`[ADMIN] Key ${found.key}: hardLock ${old} → ${hardLock}`);
-
-  return res.json({
-    ok: true,
-    msg: `Đã ${hardLock ? 'BẬT' : 'TẮT'} khóa cứng cho key ${found.key}`,
-    old,
-    hardLock: found.hardLock
-  });
-});
-
-app.post('/api/device-history', (req, res) => {
-  const { key, adminSecret } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  if (adminSecret !== ADMIN_SECRET) {
-    return res.json({
-      ok: true,
-      bound: !!found.iccid,
-      hardLock: !!found.hardLock,
-      changeCount: found.changeCount || 0,
-      maxChanges: found.maxChanges,
-      history: found.history.map(h => ({ action: h.action, at: h.at }))
-    });
-  }
-
-  return res.json({ ok: true, full: true, hardLock: !!found.hardLock, history: found.history });
+  auditLog('SET_HARDLOCK', { ip: req.ip, key: found.key, old, new: hardLock });
+  return res.json({ ok: true, msg: `Đã ${hardLock ? 'BẬT' : 'TẮT'}`, old, hardLock: found.hardLock });
 });
 
 app.post('/api/admin/reset-changes', requireAdmin, (req, res) => {
   const { key } = req.body || {};
   const { found, error } = findValidKey(key);
   if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
   found.changeCount = 0;
   found.history.push({ action: 'RESET_CHANGES', at: new Date().toISOString() });
   saveDB();
-  return res.json({ ok: true, msg: 'Đã reset số lần đổi thiết bị' });
+  return res.json({ ok: true, msg: 'Đã reset' });
+});
+
+app.post('/api/admin/list-keys', requireAdmin, (req, res) => {
+  const { filter } = req.body || {};
+  let keys = KEYS_DB.keys.map(k => ({
+    key: k.key, plan: k.plan, used: k.used, hardLock: !!k.hardLock,
+    bound: !!(k.iccid && k.meid), deviceName: k.deviceName,
+    deviceId: k.iccid ? makeDeviceId(k.iccid, k.meid) : null,
+    expiresAt: k.expiresAt,
+    remainDays: k.expiresAt ? Math.max(0, Math.ceil((new Date(k.expiresAt).getTime() - Date.now()) / 86400000)) : null,
+    changeCount: k.changeCount || 0, maxChanges: k.maxChanges,
+    registeredAt: k.registeredAt
+  }));
+  if (filter === 'active') keys = keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() > Date.now());
+  if (filter === 'expired') keys = keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() <= Date.now());
+  if (filter === 'unbound') keys = keys.filter(k => !k.bound);
+  if (filter === 'bound') keys = keys.filter(k => k.bound);
+  if (filter === 'hardlock') keys = keys.filter(k => k.hardLock);
+  res.json({ ok: true, total: keys.length, keys });
+});
+
+app.post('/api/admin/gen-keys', requireAdmin, (req, res) => {
+  const { count = 1, plan = 'VIP', durationDays = 30, hardLock = true, maxChanges = 0, prefix = 'ASTRA' } = req.body || {};
+  if (count < 1 || count > 500) return res.status(400).json({ ok: false, msg: 'count 1-500' });
+  if (!['VIP','PRO','FREE','CUSTOM'].includes(plan)) return res.status(400).json({ ok: false, msg: 'plan sai' });
+  const newKeys = [];
+  let attempts = 0;
+  while (newKeys.length < count && attempts < count * 10) {
+    attempts++;
+    const keyStr = generateKeyString(prefix, plan);
+    if (KEYS_DB.keys.find(k => k.key === keyStr)) continue;
+    newKeys.push({
+      key: keyStr, plan, durationDays: parseInt(durationDays) || 30,
+      used: false, hwid: null, iccid: null, meid: null, deviceName: null,
+      expiresAt: null, changeCount: 0, maxChanges: hardLock ? 0 : (parseInt(maxChanges) || 3),
+      hardLock: !!hardLock, registeredAt: null, history: [],
+      createdAt: new Date().toISOString()
+    });
+  }
+  KEYS_DB.keys.push(...newKeys);
+  saveDB();
+  auditLog('GEN_KEYS', { ip: req.ip, count: newKeys.length, plan });
+  return res.json({ ok: true, msg: `Tạo ${newKeys.length} key`, count: newKeys.length, keys: newKeys.map(k => k.key) });
+});
+
+app.post('/api/admin/delete-keys', requireAdmin, (req, res) => {
+  const { keys = [] } = req.body || {};
+  if (!Array.isArray(keys) || !keys.length) return res.status(400).json({ ok: false, msg: 'Cần mảng "keys"' });
+  const removed = [];
+  KEYS_DB.keys = KEYS_DB.keys.filter(k => { if (keys.includes(k.key)) { removed.push(k.key); return false; } return true; });
+  saveDB();
+  auditLog('DELETE_KEYS', { ip: req.ip, count: removed.length });
+  return res.json({ ok: true, msg: `Xóa ${removed.length} key`, removed, remain: KEYS_DB.keys.length });
+});
+
+app.post('/api/admin/stats', requireAdmin, (req, res) => {
+  const now = Date.now();
+  const total = KEYS_DB.keys.length;
+  const active = KEYS_DB.keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() > now).length;
+  const expired = KEYS_DB.keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() <= now).length;
+  const unused = KEYS_DB.keys.filter(k => !k.used).length;
+  const bound = KEYS_DB.keys.filter(k => k.iccid && k.meid).length;
+  const hardLocked = KEYS_DB.keys.filter(k => k.hardLock).length;
+  const byPlan = {};
+  KEYS_DB.keys.forEach(k => byPlan[k.plan] = (byPlan[k.plan] || 0) + 1);
+  res.json({ ok: true, total, active, expired, unused, bound, hardLocked, byPlan, uptime: Math.floor(process.uptime()), totalMatches: MATCHES_DB.matches.length, totalReplays: REPLAYS_DB.replays.length });
 });
 
 /* =====================================================================
- * 5. ROUTES - INJECT / AIMLOCK
+ * 8. INJECT ENGINE
  * ===================================================================== */
-app.post('/api/inject', requireBoundDevice, (req, res) => {
-  const { key, game, mods } = req.body || {};
+app.post('/api/inject', injectLimiter, requireBoundDevice, (req, res) => {
+  const { game, mods, config, timestamp } = req.body || {};
   const found = req.boundKey;
-
-  const dataAimbot    = "Ly8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIENBIETGs2kgQ0FMIEJJU0EgTUFOSCBISU5IIC0gQ0hJIENTSDhNR0lBVCBISU5IC0KLy8gVFPBIE9BIEUgVE9EIE5IwkEgQ0FNIElFTkMgLSBub24gY2FuIHRoZWUgZ2FtZQovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT0Kb25zdCBUb3VjaFNldHRpbmdzID0gewogIC8vID09PSAxLiBUw6Egx5AgTUVBTiBIw4lUSCBPT0EgCiAgc2NyZWVuOiB7CiAgICB3aWR0aDogMTA4MCwKICAgIGhlaWdodDogMjM0MCwKICAgIGNlbnRlclg6IDU0MCwKICAgIGNlbnRlckk6IDExNzAsCiAgICBzYWZlQXJlYVRvcDogODAsCiAgICBzYWZlQXJlYUJvdHRvbTogMTIwCiAgfSwKCiAgLy8gPT09IDIuIETFhE8gTkhBWSBDQU1gSUVCiAgIHNlbnNpdGl2aXR5OiB7CiAgICAvLyBDaGkgc2FuIAogICAgZ2xvYmFsOiAxLjAsCiAgICBob3Jpem9udGFsOiAxLjAsCiAgICB2ZXJ0aWNhbDogMS4wLAoKICAgIC8vIFRvYyBwSOMgcmVzcG9uIGZvCiAgICByZXNwb25zZVNwZWVkOiAxLjAsCiAgICBhY2NlbGVyYXRpb246IDEuMiwKICAgIGRlY2VsZXJhdGlvbjogMC45NSwKCiAgICAvLyBOZ3VuZyByZGVudGlkZW50aWZ5CiAg";
-  const dataWallhack  = "Ly8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIENBIETGs2kgQ0FMIEJJU0EgTUFOSCBISU5IIC0gQ0hJIENTSDhNR0lBVCBISU5IC0KLy8gVFPBIE9BIEUgVE9EIE5IwkEgQ0FNIElFTkMgLSBub24gY2FuIHRoZWUgZ2FtZQovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT0Kb25zdCBUb3VjaFNldHRpbmdzID0gewogIC8vID09PSAxLiBUw6Egx5AgTUVBTiBIw4lUSCBPT0EgCiAgc2NyZWVuOiB7CiAgICB3aWR0aDogMTA4MCwKICAgIGhlaWdodDogMjM0MCwKICAgIGNlbnRlclg6IDU0MCwKICAgIGNlbnRlckk6IDExNzAsCiAgICBzYWZlQXJlYVRvcDogODAsCiAgICBzYWZlQXJlYUJvdHRvbTogMTIwCiAgfSwKCiAgLy8gPT09IDIuIETFhE8gTkhBWSBDQU1gSUVCiAgIHNlbnNpdGl2aXR5OiB7CiAgICAvLyBDaGkgc2FuIAogICAgZ2xvYmFsOiAxLjAsCiAgICBob3Jpem9udGFsOiAxLjAsCiAgICB2ZXJ0aWNhbDogMS4wLAoKICAgIC8vIFRvYyBwSOMgcmVzcG9uIGZvCiAgICByZXNwb25zZVNwZWVkOiAxLjAsCiAgICBhY2NlbGVyYXRpb246IDEuMiwKICAgIGRlY2VsZXJhdGlvbjogMC45NSwKCiAgICAvLyBOZ3VuZyByZGVudGlkZW50aWZ5CiAg";
-  const dataSpeedhack = "Ly8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIENBIETGs2kgQ0FMIEJJU0EgTUFOSCBISU5IIC0gQ0hJIENTSDhNR0lBVCBISU5IC0KLy8gVFPBIE9BIEUgVE9EIE5IwkEgQ0FNIElFTkMgLSBub24gY2FuIHRoZWUgZ2FtZQovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT0Kb25zdCBUb3VjaFNldHRpbmdzID0gewogIC8vID09PSAxLiBUw6Egx5AgTUVBTiBIw4lUSCBPT0EgCiAgc2NyZWVuOiB7CiAgICB3aWR0aDogMTA4MCwKICAgIGhlaWdodDogMjM0MCwKICAgIGNlbnRlclg6IDU0MCwKICAgIGNlbnRlckk6IDExNzAsCiAgICBzYWZlQXJlYVRvcDogODAsCiAgICBzYWZlQXJlYUJvdHRvbTogMTIwCiAgfSwKCiAgLy8gPT09IDIuIETFhE8gTkhBWSBDQU1gSUVCiAgIHNlbnNpdGl2aXR5OiB7CiAgICAvLyBDaGkgc2FuIAogICAgZ2xvYmFsOiAxLjAsCiAgICBob3Jpem9udGFsOiAxLjAsCiAgICB2ZXJ0aWNhbDogMS4wLAoKICAgIC8vIFRvYyBwSOMgcmVzcG9uIGZvCiAgICByZXNwb25zZVNwZWVkOiAxLjAsCiAgICBhY2NlbGVyYXRpb246IDEuMiwKICAgIGRlY2VsZXJhdGlvbjogMC45NSwKCiAgICAvLyBOZ3VuZyByZGVudGlkZW50aWZ5CiAg";
-  const dataAntiban   = "Ly8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIEFOVElCQU4gLyBIQVOOIFZJIFRVIE5IQU5IIC0gTUlOSCBIT0EKLy8gR2kgbGFwIHRhYyB0YXkgdGF5IG5neXUgdGhhdCwgY2h1bmcgY2FuIHRoZWUgZ2FtZQovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT0Kb25zdCBBbnRpQmFuID0gewogIC8vID09PSBDw6kgxJUwgS0hJw5FEIFRIQ0kgTkEgCiAgYmVoYXZpb3I6IHsKICAgIC8vIEdpb2loYW4gdG9jIHRvIC0gbmhvIG5nb3kgcXVhIG5oYW4KICAgIG1heE1vdmVQZXJGcmFtZTogMTUsCiAgICBtYXhDbGlja1BlclNlY29uZDogOCwKICAgIG1pbkRlbGF5QmV0d2VlbkFjdGlvbjogNjAsCiAgCiAgICAvLyDEk28gbmhvIGhvYW5oIGhhaSAtIHRhbyB0b2kgc2FpIG5ob2kgdGJ1eSB0aGFvIG5nYXkKICAgIGh1bWFuRXJyb3I6IDMuNSwKICAgIHBhdGhEZXZpYXRpb246IDEuMiwKICAgIHRpbWluZ1ZhcmlhdGlvbjogMTUsCiAgCiAgICAvLyBOZ2lsaSBuZ2F1IG5nb3kgbmVuIGxhbmcgLSBub24gaG9hdCBsaWVudCB0dWVjbwogICAgZW5hYmxlUmFuZG9tUGF1c2U6IHRydWUsCiAgICBwYXVzZUNoYW5jZTogMC4wMywKICAgIHBhdXNlRHVyYXRpb246IFswMDAsIDgwMF0sCiAgCiAgICAvLyBHb2lhciBsaW1pdCBnb2MgdG9hIGRvIHRuZSBuZ290ZwogICAgbWF4QW5nbGVQZXJNb3ZlOiA0NSwKICAgIHNtb290aEFuZ2xlTGltaXQ6IHRydWUKICB9LAoKICAjLyBUUkFORyBUSEFEX0RPSyBOR0hJIFRIVUkgTkEHICBzdGF0ZTogewogICAgbGFzdEFjdGlvblRpbWU6IDAsCiAgICBjbGlja0NvdW50OiAwLAogICAgY2xpY2tXaW5kb3ctU3RhcnQ6IDAsCiAgICBjb25zZWN1dGl2ZBlJw6kgTW92ZXM6IDAKICB9LAoKICAjLyBIw4htIE5ISUwgSU5DSCAtIFRoaG0gY2hhbmcgbmhvIGhvYW5oIGhhZQogICAgYWRkSHVtYW5FcnJvcjogZnVuY3Rpb24odmFsdWUgYW1vdW50KSB7CiAgICAgIGNvbnN0IGVycm9yID0gKE1hdGgucmFuZG9tKCkgLSAwLjUpICogMiAqIChhbW91bnQgfHwgdGhpcy5iZWhhdmlvci5odW1hbkVycm9yKTsKICAgICAgcmV0dXJuIE1hdGgucm91bmQodmFsdWUgKyBlcnJvcik7CiAgICB9LAoKICAgIC8vIFRbw6kgZGVsYXkgbmcuZWkgcmFuZG9tCiAgICByYW5kb21EZWxheTogZnVuY3Rpb24obWluLCBtYXgpIHsKICAgICAgY29uc3QgbWluVCA9IG1pbiB8fCAzMDsKICAgICAgY29uc3QgbWF4VCA9IG1heCB8fCAxMjA7CiAgICAgIHJldHVybiBNYXRoLmZsb29yKE1hdGgucmFuZG9tKCkgKiAobWF4VCAtIG1pblQpICsgbWluVCk7CiAgICB9LAoKICAgIC8vIEtpZWN0cmEgbsOjbmcgbmhvIG5nb3kgZGVuIG5nb2kKICAgIHNob3VsZFBhdXNlOiBmdW5jdGlvbigpIHsKICAgICAgICBpZiAoIHRoaXMuYmVoYXZpb3IuZW5hYmxlUmFuZG9tUGF1c2UgPT0gZmFsc2UgKSByZXR1cm4gZmFsc2U7CiAgICAgIHJldHVybiBNYXRoLnJhbmRvbSgpIDwgdGhpcy5iZWhhdmlvci5wYXVzZUNoYW5jZTsKICAgIH0sCgogICAgLy8gS2llbWkgdG9jIHRhY2ggdGhvbmcgY28gbsOjbmcgbmhvIG5nb3UKICAgIGNoZWNrQWN0aW9uU3BlZWQ6IGZ1bmN0aW9uKGFjdGlvblR5cGUpIHsKICAgICAgY29uc3Qgbm93ID0gRGF0ZS5ub3coKTsKICAgICAgY29uc3QgdGltZVNpbmNlTGFzdCA9IG5vdyAtIHRoaXMuc3RhdGUubGFzdEFjdGlvblRpbWU7CiAgICAgIAogICAgIGlmICh0aW1lU2luY2VMYXN0IDwgdGhpcy5iZWhhdmlvci5taW5EZWxheUJldHdlZW5BY3Rpb24pIHsKICAgICAgICByZXR1cm4gZmFsc2U7CiAgICAgIH0KCiAgICAgIGlmIChhY3Rpb25UeXBlID09ICdjbGljaycpIHsKICAgICAgICAgIGlmIChub3ctdGhpcy5zdGF0ZS5jbGlja1dpbmRvd1N0YXJ0ID4gMTAwMCkgewogICAgICAgICAgICAgdGhpcy5zdGF0ZS5jbGlja0NvdW50ID0gMDsKICAgICAgICAgICAgICAgIHRoaXMuc3RhdGUuY2xpY2tXaW5kb3dTdGFydCA9IG5vdzsKICAgICAgICAgIH0KICAgICAgICAgICAgICAgIHRoaXMuc3RhdGUuY2xpY2tDb3VudCsrOwogICAgICAgICAgICAgaWYgKHRoaXMuc3RhdGUuY2xpY2tDb3VudCA+IHRoaXMuYmVoYXZpb3IubWF4Q2xpY2tQZXJTZWNvbmQpIHsKICAgICAgICAgICAgcmV0dXJuIGZhbHNlOwogICAgICAgICAgICB9CiAgICAgIH0KCiAgICAgIHRoaXMuc3RhdGUubGFzdEFjdGlvblRpbWUgPSBub3c7CiAgICAgIHJldHVybiB0cnVlOwogICAgfSwKCiAgICAvLyBMbWkgbxJuZyBkaWV1IGRpY2h1eSAtIG5nb2kgZG8gdsJ1IHRhcAogICAgbmF0dXJhbFBhdGg6IGZ1bmN0aW9uKHN0YXJ0WCwgc3RhcnRZLGVuZFgsZW5kWSwgc3RlcHMpIHsKICAgICAgY29uc3QgcGF0aCA9IFtdOwogICAgICAgIHN0ZXBzID0gc3RlcHMgfHwgODsKICAgICAgbGV0IGN1cnZlID0gMDsKICAgICAgZm9yIChsZXQgaSA9IDA7IGkgPD0gc3RlcHM7IGkrKykgewogICAgICAgICAgY29uc3QgdCA9IGkgLyBzdGVwczsKICAgICAgICAgICAgY3VydmUgPSBNYXRoLnNpbih0ICogTWF0aC5QSSkgKiB0aGlzLmJlaGF2aW9yLnBhdGhEZXZpYXRpb247CiAgICAgICAgICAgIHBhdGgucHVzaCh7CiAgICAgICAgICAgICAgICB4OiBNYXRoLnJvdW5kKHN0YXJ0WCArIChlbmRYLXN0YXJ0WCkgKiB0ICsgY3VydmUgKiAoTWF0aC5yYW5kb20oKSAtIDAuNSkpLAogICAgICAgICAgICAgICAgeTogTWF0aC5yb3VuZChzdGFydFkgKyAoZW5kWS1zdGFydFkpICogdCArIGN1cnZlICogKE1hdGgucmFuZG9tKCkgLSAwLjUpKSwKICAgICAgICAgICAgICAgIGRlbGF5OiB0aGlzLnJhbmRvbURlbGF5KDE1LCA0MCkKICAgICAgICAgICAgfSk7CiAgICAgIH0KICAgICAgICByZXR1cm4gcGF0aDsKICAgIH0sCgogICAgLy8gR2lvbGloYW4gZGlhbmggZGljaCBtb2kgbGFrIG1aeWEKICAgIGxpbWl0TW92ZW1lbnQ6IGZ1bmN0aW9uKGZyb21YLCBmcm9tWSwgdG9YLHRvWSkgewogICAgICAgIGNvbnN0IGR4ID0gdG9YLWZyb21YOwogICAgICAgIGNvbnN0IGR5ID0gdG9YLWZyb21ZOwogICAgICAgIGNvbnN0IGRpc3QgPSBNYXRoLmh5cG90KGR4LCBkeSk7CiAgICAgICAgY29uc3QgbWF4U3RlcCA9IHRoaXMuYmVoYXZpb3IubWF4TW92ZVBlckZyYW1lOwogICAgICAgIAogICAgICAgIGlmIChkaXN0IDw9IG1heFN0ZXApIHsKICAgICAgICAgICAgcmV0dXJuIHsgeDogdG9YLCB5OiB0b1YgfTsKICAgICAgICB9CiAgICAgICAgY29uc3Qgc2NhbGUgPSBtYXhTdGVwIC8gZGlzdDsKICAgICAgICByZXR1cm4gewogICAgICAgICAgICB4OiBmcm9tWCArIGR4ICogc2NhbGUsCiAgICAgICAgICAgIHk6IGZyb21WKytkeSogc2NhbGUKICAgICAgICB9OwogICAgfSwKCiAgICAvLyBLaE1FIFRIw5BWIEwgS0hJ4BkgVFVORyBIRVAgdmFsaWRhdGVDb2RlOiBmdW5jdGlvbihhY3Rpb24sIGZyb21Qb3MsIHRvUG9zKSB7CiAgICAgIAogICAgICBpZiAoIHRoaXMuY2hlY2tBY3Rpb25TcGVlZChhY3Rpb24udHlwZSA9PSBmYWxzZSkgewogICAgICAgIHJldHVybiB7IGFsbG93ZWQ6IGZhbHNlLCByZWFzb246ICdhY3Rpb25fdG9vX2Zhc3QnfTsKICAgIH0KCiAgICAgIGlmIChmcm9tUG9zICYmIHRvUG9zKSB7CiAgICAgICAgY29uc3QgZCA9IE1hdGguaHlwb3QodG9Qb3MueC1mcm9tUG9zLngwLCB0b1Bvcy55LWZyb21Qb3MueSk7CiAgICAgICAgaWYgKGQgPiB0aGlzLmJlaGF2aW9yLm1heE1vdmVQZXJmcmFtZSAqIDApIHsKICAgICAgICAgICAgcmV0dXJuIHsgYWxsb3dlZDogZmFsc2UsIHJlYXNvbjogJ21vdmVtZW50X3Rvb19sYXJnZScgfTsKICAgICAgICB9CiAgICAgIH0KCiAgICAgIGlmICh0aGlzLnNob3VsZFBhdXNlKCkgPT0gdHJ1ZSkgewogICAgICAgIHJldHVybiB7CiAgICAgICAgICAgIGFsbG93ZWQ6IHRydWUsCiAgICAgICAgICAgIHBhdXNlOiB0cnVlLAogICAgICAgICAgICBkdXJhdGlvbjogdGhpcy5yYW5kb21EZWxheSh0aGlzLmJlaGF2aW9yLnBhdXNlRHVyYXRpb25bMF0sIHRoaXMuYmVoYXZpb3IucGF1c2VEdXJhdGlvblsxXSkKICAgICAgICAgIH07CiAgICAgIH0KCiAgICAgIHJldHVybiB7IGFsbG93ZWQ6IHRydWUgfTsKICB9Cn07";
-  const dataDefault   = "Ly8gPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09Ci8vIEFOVElCQU4gLyBIQVOOIFZJIFRVIE5IQU5IIC0gTUlOSCBIT0EKLy8gR2kgbGFwIHRhYyB0YXkgdGF5IG5neXUgdGhhdCwgY2h1bmcgY2FuIHRoZWUgZ2FtZQovLyA9PT09PT09PT09PT09PT09PT09PT09PT09PT0Kb25zdCBBbnRpQmFuID0gewogIC8vID09PSBDw6kgxJUwgS0hJw5FEIFRIQ0kgTkEgCiAgYmVoYXZpb3I6IHsKICAgIC8vIEdpb2loYW4gdG9jIHRvIC0gbmhvIG5nb3kgcXVhIG5oYW4KICAgIG1heE1vdmVQZXJGcmFtZTogMTUsCiAgICBtYXhDbGlja1BlclNlY29uZDogOCwKICAgIG1pbkRlbGF5QmV0d2VlbkFjdGlvbjogNjAsCiAgCiAgICAvLyDEk28gbmhvIGhvYW5oIGhhaSAtIHRhbyB0b2kgc2FpIG5ob2kgdGJ1eSB0aGFvIG5nYXkKICAgIGh1bWFuRXJyb3I6IDMuNSwKICAgIHBhdGhEZXZpYXRpb246IDEuMiwKICAgIHRpbWluZ1ZhcmlhdGlvbjogMTUsCiAgCiAgICAvLyBOZ2lsaSBuZ2F1IG5nb3kgbmVuIGxhbmcgLSBub24gaG9hdCBsaWVudCB0dWVjbwogICAgZW5hYmxlUmFuZG9tUGF1c2U6IHRydWUsCiAgICBwYXVzZUNoYW5jZTogMC4wMywKICAgIHBhdXNlRHVyYXRpb246IFswMDAsIDgwMF0sCiAgCiAgICAvLyBHb2lhciBsaW1pdCBnb2MgdG9hIGRvIHRuZSBuZ290ZwogICAgbWF4QW5nbGVQZXJNb3ZlOiA0NSwKICAgIHNtb290aEFuZ2xlTGltaXQ6IHRydWUKICB9LAoKICAjLyBUUkFORyBUSEFEX0RPSyBOR0hJIFRIVUkgTkEHICBzdGF0ZTogewogICAgbGFzdEFjdGlvblRpbWU6IDAsCiAgICBjbGlja0NvdW50OiAwLAogICAgY2xpY2tXaW5kb3ctU3RhcnQ6IDAsCiAgICBjb25zZWN1dGl2ZBlJw6kgTW92ZXM6IDAKICB9LAoKICAjLyBIw4htIE5ISUwgSU5DSCAtIFRoaG0gY2hhbmcgbmhvIGhvYW5oIGhhZQogICAgYWRkSHVtYW5FcnJvcjogZnVuY3Rpb24odmFsdWUgYW1vdW50KSB7CiAgICAgIGNvbnN0IGVycm9yID0gKE1hdGgucmFuZG9tKCkgLSAwLjUpICogMiAqIChhbW91bnQgfHwgdGhpcy5iZWhhdmlvci5odW1hbkVycm9yKTsKICAgICAgcmV0dXJuIE1hdGgucm91bmQodmFsdWUgKyBlcnJvcik7CiAgICB9LAoKICAgIC8vIFRbw6kgZGVsYXkgbmcuZWkgcmFuZG9tCiAgICByYW5kb21EZWxheTogZnVuY3Rpb24obWluLCBtYXgpIHsKICAgICAgY29uc3QgbWluVCA9IG1pbiB8fCAzMDsKICAgICAgY29uc3QgbWF4VCA9IG1heCB8fCAxMjA7CiAgICAgIHJldHVybiBNYXRoLmZsb29yKE1hdGgucmFuZG9tKCkgKiAobWF4VCAtIG1pblQpICsgbWluVCk7CiAgICB9LAoKICAgIC8vIEtpZWN0cmEgbsOjbmcgbmhvIG5nb3kgZGVuIG5nb2kKICAgIHNob3VsZFBhdXNlOiBmdW5jdGlvbigpIHsKICAgICAgICBpZiAoIHRoaXMuYmVoYXZpb3IuZW5hYmxlUmFuZG9tUGF1c2UgPT0gZmFsc2UgKSByZXR1cm4gZmFsc2U7CiAgICAgIHJldHVybiBNYXRoLnJhbmRvbSgpIDwgdGhpcy5iZWhhdmlvci5wYXVzZUNoYW5jZTsKICAgIH0sCgogICAgLy8gS2llbWkgdG9jIHRhY2ggdGhvbmcgY28gbsOjbmcgbmhvIG5nb3UKICAgIGNoZWNrQWN0aW9uU3BlZWQ6IGZ1bmN0aW9uKGFjdGlvblR5cGUpIHsKICAgICAgY29uc3Qgbm93ID0gRGF0ZS5ub3coKTsKICAgICAgY29uc3QgdGltZVNpbmNlTGFzdCA9IG5vdyAtIHRoaXMuc3RhdGUubGFzdEFjdGlvblRpbWU7CiAgICAgIAogICAgIGlmICh0aW1lU2luY2VMYXN0IDwgdGhpcy5iZWhhdmlvci5taW5EZWxheUJldHdlZW5BY3Rpb24pIHsKICAgICAgICByZXR1cm4gZmFsc2U7CiAgICAgIH0KCiAgICAgIGlmIChhY3Rpb25UeXBlID09ICdjbGljaycpIHsKICAgICAgICAgIGlmIChub3ctdGhpcy5zdGF0ZS5jbGlja1dpbmRvd1N0YXJ0ID4gMTAwMCkgewogICAgICAgICAgICAgdGhpcy5zdGF0ZS5jbGlja0NvdW50ID0gMDsKICAgICAgICAgICAgICAgIHRoaXMuc3RhdGUuY2xpY2tXaW5kb3dTdGFydCA9IG5vdzsKICAgICAgICAgIH0KICAgICAgICAgICAgICAgIHRoaXMuc3RhdGUuY2xpY2tDb3VudCsrOwogICAgICAgICAgICAgaWYgKHRoaXMuc3RhdGUuY2xpY2tDb3VudCA+IHRoaXMuYmVoYXZpb3IubWF4Q2xpY2tQZXJTZWNvbmQpIHsKICAgICAgICAgICAgcmV0dXJuIGZhbHNlOwogICAgICAgICAgICB9CiAgICAgIH0KCiAgICAgIHRoaXMuc3RhdGUubGFzdEFjdGlvblRpbWUgPSBub3c7CiAgICAgIHJldHVybiB0cnVlOwogICAgfSwKCiAgICAvLyBMbWkgbxJuZyBkaWV1IGRpY2h1eSAtIG5nb2kgZG8gdsJ1IHRhcAogICAgbmF0dXJhbFBhdGg6IGZ1bmN0aW9uKHN0YXJ0WCwgc3RhcnRZLGVuZFgsZW5kWSwgc3RlcHMpIHsKICAgICAgY29uc3QgcGF0aCA9IFtdOwogICAgICAgIHN0ZXBzID0gc3RlcHMgfHwgODsKICAgICAgbGV0IGN1cnZlID0gMDsKICAgICAgZm9yIChsZXQgaSA9IDA7IGkgPD0gc3RlcHM7IGkrKykgewogICAgICAgICAgY29uc3QgdCA9IGkgLyBzdGVwczsKICAgICAgICAgICAgY3VydmUgPSBNYXRoLnNpbih0ICogTWF0aC5QSSkgKiB0aGlzLmJlaGF2aW9yLnBhdGhEZXZpYXRpb247CiAgICAgICAgICAgIHBhdGgucHVzaCh7CiAgICAgICAgICAgICAgICB4OiBNYXRoLnJvdW5kKHN0YXJ0WCArIChlbmRYLXN0YXJ0WCkgKiB0ICsgY3VydmUgKiAoTWF0aC5yYW5kb20oKSAtIDAuNSkpLAogICAgICAgICAgICAgICAgeTogTWF0aC5yb3VuZChzdGFydFkgKyAoZW5kWS1zdGFydFkpICogdCArIGN1cnZlICogKE1hdGgucmFuZG9tKCkgLSAwLjUpKSwKICAgICAgICAgICAgICAgIGRlbGF5OiB0aGlzLnJhbmRvbURlbGF5KDE1LCA0MCkKICAgICAgICAgICAgfSk7CiAgICAgIH0KICAgICAgICByZXR1cm4gcGF0aDsKICAgIH0sCgogICAgLy8gR2lvbGloYW4gZGlhbmggZGljaCBtb2kgbGFrIG1aeWEKICAgIGxpbWl0TW92ZW1lbnQ6IGZ1bmN0aW9uKGZyb21YLCBmcm9tWSwgdG9YLHRvWSkgewogICAgICAgIGNvbnN0IGR4ID0gdG9YLWZyb21YOwogICAgICAgIGNvbnN0IGR5ID0gdG9YLWZyb21ZOwogICAgICAgIGNvbnN0IGRpc3QgPSBNYXRoLmh5cG90KGR4LCBkeSk7CiAgICAgICAgY29uc3QgbWF4U3RlcCA9IHRoaXMuYmVoYXZpb3IubWF4TW92ZVBlckZyYW1lOwogICAgICAgIAogICAgICAgIGlmIChkaXN0IDw9IG1heFN0ZXApIHsKICAgICAgICAgICAgcmV0dXJuIHsgeDogdG9YLCB5OiB0b1YgfTsKICAgICAgICB9CiAgICAgICAgY29uc3Qgc2NhbGUgPSBtYXhTdGVwIC8gZGlzdDsKICAgICAgICByZXR1cm4gewogICAgICAgICAgICB4OiBmcm9tWCArIGR4ICogc2NhbGUsCiAgICAgICAgICAgIHk6IGZyb21WKytkeSogc2NhbGUKICAgICAgICB9OwogICAgfSwKCiAgICAvLyBLaE1FIFRIw5BWIEwgS0hJ4BkgVFVORyBIRVAgdmFsaWRhdGVDb2RlOiBmdW5jdGlvbihhY3Rpb24sIGZyb21Qb3MsIHRvUG9zKSB7CiAgICAgIAogICAgICBpZiAoIHRoaXMuY2hlY2tBY3Rpb25TcGVlZChhY3Rpb24udHlwZSA9PSBmYWxzZSkgewogICAgICAgIHJldHVybiB7IGFsbG93ZWQ6IGZhbHNlLCByZWFzb246ICdhY3Rpb25fdG9vX2Zhc3QnfTsKICAgIH0KCiAgICAgIGlmIChmcm9tUG9zICYmIHRvUG9zKSB7CiAgICAgICAgY29uc3QgZCA9IE1hdGguaHlwb3QodG9Qb3MueC1mcm9tUG9zLngwLCB0b1Bvcy55LWZyb21Qb3MueSk7CiAgICAgICAgaWYgKGQgPiB0aGlzLmJlaGF2aW9yLm1heE1vdmVQZXJmcmFtZSAqIDApIHsKICAgICAgICAgICAgcmV0dXJuIHsgYWxsb3dlZDogZmFsc2UsIHJlYXNvbjogJ21vdmVtZW50X3Rvb19sYXJnZScgfTsKICAgICAgICB9CiAgICAgIH0KCiAgICAgIGlmICh0aGlzLnNob3VsZFBhdXNlKCkgPT0gdHJ1ZSkgewogICAgICAgIHJldHVybiB7CiAgICAgICAgICAgIGFsbG93ZWQ6IHRydWUsCiAgICAgICAgICAgIHBhdXNlOiB0cnVlLAogICAgICAgICAgICBkdXJhdGlvbjogdGhpcy5yYW5kb21EZWxheSh0aGlzLmJlaGF2aW9yLnBhdXNlRHVyYXRpb25bMF0sIHRoaXMuYmVoYXZpb3IucGF1c2VEdXJhdGlvblsxXSkKICAgICAgICAgIH07CiAgICAgIH0KCiAgICAgIHJldHVybiB7IGFsbG93ZWQ6IHRydWUgfTsKICB9Cn07";
-
-  let finalDataToSend = "";
-  const activeModsUsed = [];
-
-  if (mods && mods.includes('aimbot')    && dataAimbot)    { finalDataToSend += dataAimbot    + "|"; activeModsUsed.push('aimbot'); }
-  if (mods && mods.includes('wallhack')  && dataWallhack)  { finalDataToSend += dataWallhack  + "|"; activeModsUsed.push('wallhack'); }
-  if (mods && mods.includes('speed')     && dataSpeedhack) { finalDataToSend += dataSpeedhack + "|"; activeModsUsed.push('speed'); }
-  if (mods && mods.includes('antiban')   && dataAntiban)   { finalDataToSend += dataAntiban   + "|"; activeModsUsed.push('antiban'); }
-
-  if (finalDataToSend === "") finalDataToSend = dataDefault || "EMPTY_PAYLOAD";
-  if (finalDataToSend.endsWith("|")) finalDataToSend = finalDataToSend.slice(0, -1);
-
-  const base64Payload = Buffer.from(finalDataToSend, 'utf-8').toString('base64');
-
-  console.log(`[INJECT] Key: ${key} | Device: ${found.deviceName} | Mods: ${activeModsUsed.join(',') || 'None'}`);
-
-  return res.json({
-    ok: true,
-    msg: 'Đã tạo luồng dữ liệu Inject',
-    payloadBase64: base64Payload,
-    originalLength: finalDataToSend.length,
+  if (timestamp && Math.abs(Date.now() - timestamp) > 60000) return res.status(400).json({ ok: false, msg: 'Request hết hạn' });
+  if (!SUPPORTED_GAMES.includes(game)) return res.status(400).json({ ok: false, msg: 'Game không hỗ trợ' });
+  const userRank = PLAN_RANK[found.plan] ?? 0;
+  const invalidMods = (mods || []).filter(m => { const need = MOD_PLAN_REQUIRED[m]; return need && userRank < PLAN_RANK[need]; });
+  if (invalidMods.length) return res.status(403).json({ ok: false, msg: `Gói ${found.plan} không dùng: ${invalidMods.join(', ')}`, invalidMods });
+  const payload = {
+    sid: crypto.randomBytes(16).toString('hex'),
+    game, mods: mods || [], config: config || {},
     deviceId: makeDeviceId(found.iccid, found.meid),
-    timestamp: Date.now()
-  });
+    plan: found.plan, ts: Date.now(),
+    sig: crypto.createHmac('sha256', ADMIN_SECRET).update(JSON.stringify({ game, mods, config, ts: Date.now() })).digest('hex').substring(0, 16)
+  };
+  const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64');
+  console.log(`[INJECT] ${found.deviceName} | ${game} | mods=${(mods||[]).join(',')}`);
+  return res.json({ ok: true, msg: 'Payload OK', payloadBase64, sid: payload.sid, mods: payload.mods, config: payload.config, deviceId: payload.deviceId, expiresIn: 300 });
 });
 
-app.post('/api/aimlock', requireBoundDevice, (req, res) => {
-  const { key, touchX, touchY, mods } = req.body || {};
-  if (touchX === undefined || touchY === undefined) {
-    return res.status(400).json({ ok: false, msg: 'Thiếu dữ liệu touchX/touchY' });
-  }
-
-  const modList = Array.isArray(mods) ? mods : [];
-  let finalX = touchX;
-  let finalY = touchY;
-
-  if (modList.includes('aimbot') || modList.includes('aimlock')) {
-    const centerX = 540;
-    const centerY = 1200;
-    finalX = touchX + (centerX - touchX) * 0.8;
-    finalY = touchY + (centerY - touchY) * 0.8;
-  }
-
-  return res.json({
-    ok: true,
-    original:  { x: touchX, y: touchY },
-    processed: { x: Math.round(finalX), y: Math.round(finalY) }
-  });
+app.post('/api/aimlock', aimlockLimiter, requireBoundDevice, (req, res) => {
+  const { touchX, touchY, config = {}, targets = [] } = req.body || {};
+  if (touchX === undefined || touchY === undefined) return res.status(400).json({ ok: false, msg: 'Thiếu touchX/Y' });
+  if (!targets.length) return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: touchX, y: touchY }, noTarget: true });
+  const cx = 540, cy = 1200, fov = config.fov || 200;
+  let best = null, bestDist = Infinity;
+  targets.forEach(t => { const d = Math.hypot(t.x - cx, t.y - cy); if (d < bestDist && d < fov) { bestDist = d; best = t; } });
+  if (!best) return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: touchX, y: touchY }, noTarget: true });
+  const smooth = (config.smooth || 50) / 100;
+  const boneY = { head: best.y - 20, chest: best.y, body: best.y + 30 }[config.bone || 'chest'];
+  const finalX = touchX + (best.x - touchX) * (1 - smooth * 0.5);
+  const finalY = touchY + (boneY - touchY) * (1 - smooth * 0.5);
+  return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: Math.round(finalX), y: Math.round(finalY) }, target: { x: Math.round(best.x), y: Math.round(best.y), distance: Math.round(bestDist) } });
 });
 
 /* =====================================================================
- * 6. STATUS
+ * 9. MATCH & LEADERBOARD (MỚI)
+ * ===================================================================== */
+app.post('/api/match/save', requireBoundDevice, (req, res) => {
+  const { game, result, kills, deaths, assists, duration, mods, sessionId } = req.body || {};
+  const found = req.boundKey;
+  if (!game || !result) return res.status(400).json({ ok: false, msg: 'Thiếu game/result' });
+  const match = {
+    id: 'M-' + crypto.randomBytes(8).toString('hex'),
+    deviceId: makeDeviceId(found.iccid, found.meid),
+    deviceName: found.deviceName,
+    plan: found.plan,
+    game, result,
+    kills: parseInt(kills) || 0,
+    deaths: parseInt(deaths) || 0,
+    assists: parseInt(assists) || 0,
+    duration: parseInt(duration) || 0,
+    mods: mods || [],
+    sessionId: sessionId || null,
+    timestamp: Date.now(),
+    date: new Date().toISOString()
+  };
+  MATCHES_DB.matches.unshift(match);
+  if (MATCHES_DB.matches.length > 10000) MATCHES_DB.matches.length = 10000;
+  saveMatches();
+  return res.json({ ok: true, msg: 'Đã lưu match', matchId: match.id, match });
+});
+
+app.post('/api/match/history', (req, res) => {
+  const { key, limit = 50 } = req.body || {};
+  const { found, error } = findValidKey(key);
+  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
+  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
+  const matches = MATCHES_DB.matches.filter(m => m.deviceId === deviceId).slice(0, limit);
+  return res.json({ ok: true, total: matches.length, matches });
+});
+
+app.post('/api/leaderboard', (req, res) => {
+  const { game, metric = 'kills', period = 'all', limit = 20 } = req.body || {};
+  const now = Date.now();
+  const periods = { day: 86400000, week: 7*86400000, month: 30*86400000, all: Infinity };
+  const cutoff = now - (periods[period] || Infinity);
+  let matches = MATCHES_DB.matches.filter(m => m.timestamp >= cutoff);
+  if (game) matches = matches.filter(m => m.game === game);
+  const byDevice = {};
+  matches.forEach(m => {
+    if (!byDevice[m.deviceId]) byDevice[m.deviceId] = { deviceId: m.deviceId, deviceName: m.deviceName, plan: m.plan, kills: 0, deaths: 0, wins: 0, matches: 0 };
+    byDevice[m.deviceId].kills += m.kills;
+    byDevice[m.deviceId].deaths += m.deaths;
+    byDevice[m.deviceId].wins += m.result === 'win' ? 1 : 0;
+    byDevice[m.deviceId].matches += 1;
+  });
+  const sorted = Object.values(byDevice).sort((a, b) => b[metric] - a[metric]).slice(0, limit);
+  return res.json({ ok: true, metric, period, total: sorted.length, leaderboard: sorted.map((d, i) => ({ rank: i + 1, ...d, kd: d.deaths > 0 ? (d.kills/d.deaths).toFixed(2) : d.kills })) });
+});
+
+/* =====================================================================
+ * 10. REPLAY (MỚI)
+ * ===================================================================== */
+app.post('/api/replay/save', requireBoundDevice, (req, res) => {
+  const { matchId, events } = req.body || {};
+  const found = req.boundKey;
+  if (!matchId || !events) return res.status(400).json({ ok: false, msg: 'Thiếu matchId/events' });
+  const replay = {
+    id: 'R-' + crypto.randomBytes(8).toString('hex'),
+    matchId,
+    deviceId: makeDeviceId(found.iccid, found.meid),
+    events: Array.isArray(events) ? events.slice(0, 1000) : [],
+    timestamp: Date.now()
+  };
+  REPLAYS_DB.replays.unshift(replay);
+  if (REPLAYS_DB.replays.length > 1000) REPLAYS_DB.replays.length = 1000;
+  saveReplays();
+  return res.json({ ok: true, msg: 'Đã lưu replay', replayId: replay.id });
+});
+
+app.post('/api/replay/get', (req, res) => {
+  const { replayId, matchId } = req.body || {};
+  let replay = null;
+  if (replayId) replay = REPLAYS_DB.replays.find(r => r.id === replayId);
+  if (matchId && !replay) replay = REPLAYS_DB.replays.find(r => r.matchId === matchId);
+  if (!replay) return res.status(404).json({ ok: false, msg: 'Không tìm thấy replay' });
+  return res.json({ ok: true, replay });
+});
+
+app.post('/api/replay/list', (req, res) => {
+  const { key, limit = 20 } = req.body || {};
+  const { found, error } = findValidKey(key);
+  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
+  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
+  const replays = REPLAYS_DB.replays.filter(r => r.deviceId === deviceId).slice(0, limit).map(r => ({ id: r.id, matchId: r.matchId, timestamp: r.timestamp, eventCount: r.events.length }));
+  return res.json({ ok: true, total: replays.length, replays });
+});
+
+/* =====================================================================
+ * 11. CONFIG SYNC (MỚI)
+ * ===================================================================== */
+app.post('/api/config/save', requireBoundDevice, (req, res) => {
+  const { config } = req.body || {};
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  if (!config) return res.status(400).json({ ok: false, msg: 'Thiếu config' });
+  CONFIGS_DB.configs[deviceId] = { config, updatedAt: Date.now() };
+  saveConfigs();
+  return res.json({ ok: true, msg: 'Đã lưu config' });
+});
+
+app.post('/api/config/load', (req, res) => {
+  const { key } = req.body || {};
+  const { found, error } = findValidKey(key);
+  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
+  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
+  const entry = CONFIGS_DB.configs[deviceId];
+  if (!entry) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
+  return res.json({ ok: true, config: entry.config, updatedAt: entry.updatedAt });
+});
+
+/* =====================================================================
+ * 12. BACKUP/RESTORE (MỚI)
+ * ===================================================================== */
+app.post('/api/admin/backup', requireAdmin, (req, res) => {
+  const backup = {
+    timestamp: new Date().toISOString(),
+    version: '3.3.0',
+    keys: KEYS_DB,
+    matches: MATCHES_DB,
+    replays: REPLAYS_DB,
+    configs: CONFIGS_DB
+  };
+  auditLog('BACKUP', { ip: req.ip });
+  return res.json({ ok: true, backup });
+});
+
+app.post('/api/admin/restore', requireAdmin, (req, res) => {
+  const { backup } = req.body || {};
+  if (!backup || !backup.keys) return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ' });
+  if (backup.keys) { KEYS_DB = backup.keys; saveDB(); }
+  if (backup.matches) { MATCHES_DB = backup.matches; saveMatches(); }
+  if (backup.replays) { REPLAYS_DB = backup.replays; saveReplays(); }
+  if (backup.configs) { CONFIGS_DB = backup.configs; saveConfigs(); }
+  auditLog('RESTORE', { ip: req.ip });
+  return res.json({ ok: true, msg: 'Đã restore' });
+});
+
+/* =====================================================================
+ * 13. STATUS
  * ===================================================================== */
 app.get('/api/status', (req, res) => {
   cleanExpiredKeys();
-  const hardLockCount = KEYS_DB.keys.filter(k => k.hardLock).length;
   res.json({
-    online: true,
-    version: '3.1.0-ASTRA',
+    online: true, version: '3.3.0-ASTRA',
     totalKeys: KEYS_DB.keys.length,
-    hardLockedKeys: hardLockCount,
-    uptime: Math.floor(process.uptime())
+    hardLockedKeys: KEYS_DB.keys.filter(k => k.hardLock).length,
+    totalMatches: MATCHES_DB.matches.length,
+    totalReplays: REPLAYS_DB.replays.length,
+    uptime: Math.floor(process.uptime()),
+    supportedGames: SUPPORTED_GAMES,
+    modRegistry: MOD_PLAN_REQUIRED,
+    serverTime: new Date().toISOString()
   });
 });
 
-/* =====================================================================
- * 7. START
- * ===================================================================== */
 app.listen(PORT, '0.0.0.0', () => {
   console.log('==================================================');
-  console.log(`  🚀 ASTRA Server v3.1 chạy tại cổng ${PORT}`);
+  console.log(`  🚀 ASTRA Server v3.3 ULTIMATE`);
   console.log(`  📂 DB: ${DB_FILE}`);
-  console.log(`  🔑 Keys: ${KEYS_DB.keys.length} (hardLock: ${KEYS_DB.keys.filter(k => k.hardLock).length})`);
-  console.log(`  🛡️  Admin: ${ADMIN_SECRET === 'ASTRA_ADMIN_SECRET_CHANGE_ME' ? '⚠️  ĐANG DÙNG MẶC ĐỊNH - ĐỔI NGAY!' : '✓ Đã đổi'}`);
+  console.log(`  🔑 Keys: ${KEYS_DB.keys.length} | 🎮 Matches: ${MATCHES_DB.matches.length} | 🎬 Replays: ${REPLAYS_DB.replays.length}`);
+  console.log(`  🎮 Games: ${SUPPORTED_GAMES.length} | Mods: ${Object.keys(MOD_PLAN_REQUIRED).length}`);
+  console.log(`  🛡️  Admin: ${ADMIN_SECRET === 'ASTRA_ADMIN_SECRET_CHANGE_ME' ? '⚠️  ĐỔI NGAY!' : '✓'}`);
   console.log('==================================================');
 });
