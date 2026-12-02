@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v2.2</title>
+<title>ASTRA CLIENT - NOX v3.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <style>
 :root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;
 --blue:#4a7cff;--purple:#8a2be2;--green:#4CAF50;--red:#f44336;--orange:#ff9800;
@@ -148,7 +149,6 @@ input:checked+.slider:before{transform:translateX(22px)}
 #injectBtn:active{transform:scale(.98)}
 #injectBtn .icon-slot{font-size:19px}
 
-/* CSS CHO PHẦN CHỌN MOD (TÍNH NĂNG 6) */
 .mod-selector { background: var(--panel2); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px solid var(--border); }
 .mod-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #333; }
 .mod-item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
@@ -174,7 +174,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 .key-timer-box{background:rgba(255,152,0,.1);border:1px solid rgba(255,152,0,.3);border-radius:10px;padding:10px;margin-top:15px;text-align:center}
 
 #ptr-indicator{position:absolute;top:-50px;left:50%;transform:translateX(-50%);width:40px;height:40px;background:var(--panel);border-radius:50%;display:flex;justify-content:center;align-items:center;color:var(--blue);font-size:18px;transition:top .2s;z-index:10;border:1px solid var(--border);box-shadow:0 4px 10px rgba(0,0,0,.5)}
-#ptr-indicator .icon-slot{font-size:18px;transition:transform .3s}
+#ptr-indicator .icon-slot{font-size:18px;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
 .page.pull-active #ptr-indicator{top:15px}
 .page.pull-active #ptr-indicator .icon-slot{transform:rotate(360deg)}
 
@@ -206,6 +206,15 @@ input:checked+.slider:before{transform:translateX(22px)}
 .sheet-handle{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px}
 .version-badge{position:fixed;bottom:90px;right:15px;background:var(--panel);border:1px solid var(--border);padding:6px 10px;border-radius:20px;font-size:10px;font-family:monospace;color:var(--muted);z-index:50}
 .hidden{display:none!important}
+
+/* SKELETON */
+.skeleton-card{height:120px;border-radius:16px;margin-bottom:15px;background:linear-gradient(90deg,var(--panel) 25%,var(--panel2) 50%,var(--panel) 75%);background-size:200% 100%;animation:skeleton 1.5s infinite}
+@keyframes skeleton{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* HEATMAP */
+.heatmap-grid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;margin-top:10px}
+.heat-cell{height:24px;border-radius:3px;font-size:8px;text-align:center;line-height:24px;color:#fff}
+.heat-labels{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:8px;color:var(--muted);text-align:center;margin-top:2px}
 </style>
 </head>
 <body data-theme="dark">
@@ -232,8 +241,8 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div id="splashScreen">
 <div class="splash-logo icon-slot" id="iconSplashLogo" style="color:#fff;width:100px;height:100px"></div>
 <h1 style="font-family:Orbitron;font-size:30px;margin-top:20px;letter-spacing:5px">ASTRA</h1>
-<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v2.2</p>
-<div class="splash-version">BUILD 2025.11 • NOX ENGINE</div>
+<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v3.0</p>
+<div class="splash-version">BUILD 2025.12 • NOX ENGINE</div>
 </div>
 
 <div id="loadingScreen"><div class="spinner"></div><h2 class="loading-text" id="globalLoadingText">ĐANG KẾT NỐI SERVER...</h2></div>
@@ -248,36 +257,36 @@ input:checked+.slider:before{transform:translateX(22px)}
 </div>
 </div>
 
-<!-- PAGE 1 -->
+<!-- PAGE 1: LOGIN -->
 <div id="page1" class="page active">
 <header>
 <div class="logo-text">ASTRA CLIENT</div>
 <div class="header-btns">
 <button class="btn-header" onclick="toggleTheme()"><span class="icon-slot" id="iconThemeBtn"></span></button>
-<button class="btn-header"><span class="icon-slot" id="iconGlobe"></span> VI</button>
+<button class="btn-header" onclick="toggleLang()"><span class="icon-slot" id="iconGlobe"></span> <span id="langLabel">VI</span></button>
 </div>
 </header>
 <div class="content-center">
 <div class="custom-app-icon"><div class="icon-slot" id="iconAppLogo" style="width:100%;height:100%"></div></div>
 <h1 class="main-title">ASTRA</h1>
-<p class="subtitle">KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.</p>
+<p class="subtitle" data-i18n="tagline">KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.</p>
 <div class="input-section">
-<div class="input-label"><span class="square-icon"></span> KEY TRUY CẬP</div>
+<div class="input-label"><span class="square-icon"></span> <span data-i18n="keyLabel">KEY TRUY CẬP</span></div>
 <div class="key-input-group">
-<input type="password" id="keyInput" placeholder="Nhập mã truy cập..." autocomplete="off" spellcheck="false">
-<button onclick="pasteKey()">DÁN</button>
+<input type="password" id="keyInput" data-i18n-placeholder="inputPlaceholder" placeholder="Nhập mã truy cập..." autocomplete="off" spellcheck="false">
+<button onclick="pasteKey()" data-i18n="paste">DÁN</button>
 <button class="icon-only" onclick="toggleKeyVisibility()"><span class="icon-slot" id="iconEye"></span></button>
 </div>
-<button class="btn-primary" id="loginBtn" onclick="checkKey(event)"><span class="icon-slot" id="iconUnlock"></span> MỞ KHÓA</button>
+<button class="btn-primary" id="loginBtn" onclick="checkKey(event)"><span class="icon-slot" id="iconUnlock"></span> <span data-i18n="unlock">MỞ KHÓA</span></button>
 <div id="keyMessage"></div>
 <div id="keyTimer" class="key-timer-box"></div>
-<p style="text-align:center;font-size:13px;color:#666;margin-top:25px">Chưa có key? Liên hệ admin để được cấp.</p>
+<p style="text-align:center;font-size:13px;color:#666;margin-top:25px" data-i18n="noKey">Chưa có key? Liên hệ admin để được cấp.</p>
 <div style="text-align:center;margin-top:15px"><span class="ping-box"><span class="ping-dot" id="pingDot"></span> Server: <span id="pingText">--ms</span></span></div>
 </div>
 </div>
 </div>
 
-<!-- PAGE 2 -->
+<!-- PAGE 2: HOME -->
 <div id="page2" class="page">
 <div id="ptr-indicator"><span class="icon-slot" id="iconPtrArrow"></span></div>
 <header>
@@ -288,6 +297,12 @@ input:checked+.slider:before{transform:translateX(22px)}
 </div>
 </header>
 <div class="content-padded">
+<div id="skeletonHome">
+<div class="skeleton-card"></div>
+<div class="skeleton-card"></div>
+<div class="skeleton-card"></div>
+</div>
+<div id="realHome" style="display:none">
 <p style="font-size:12px;color:var(--muted)">WELCOME TO</p>
 <h1 style="font-family:Orbitron;font-size:40px;margin-bottom:5px">NOX</h1>
 <p class="subtitle" style="text-align:left;margin-bottom:30px">Your control center</p>
@@ -296,7 +311,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div class="icon-slot grad" id="iconShieldHome" style="width:48px;height:48px;border:1px solid var(--border);border-radius:12px;padding:10px;box-sizing:border-box;background:var(--panel2)!important"></div>
 <div>
 <h3 style="font-family:Orbitron;font-size:16px">NOX CONTROL</h3>
-<p class="text-gray" style="font-size:13px">Chọn hành động để bắt đầu</p>
+<p class="text-gray" style="font-size:13px" data-i18n="chooseAction">Chọn hành động để bắt đầu</p>
 </div>
 </div>
 <button class="btn-ff" onclick="navTo('page3')">
@@ -311,12 +326,26 @@ input:checked+.slider:before{transform:translateX(22px)}
 </button>
 </div>
 <div class="nox-card">
-<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">THỐNG KÊ PHIÊN</h4>
+<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px" data-i18n="sessionStats">THỐNG KÊ PHIÊN</h4>
 <div class="stats-grid">
-<div class="stat-card"><div class="stat-value" id="statSession">0d</div><div class="stat-label">Còn lại</div></div>
-<div class="stat-card"><div class="stat-value" id="statInjects">0</div><div class="stat-label">Lần Inject</div></div>
+<div class="stat-card"><div class="stat-value" id="statSession">0d</div><div class="stat-label" data-i18n="remain">Còn lại</div></div>
+<div class="stat-card"><div class="stat-value" id="statInjects">0</div><div class="stat-label" data-i18n="injects">Lần Inject</div></div>
 <div class="stat-card"><div class="stat-value" id="statPing">--</div><div class="stat-label">Ping (ms)</div></div>
 <div class="stat-card"><div class="stat-value" id="statUptime">0m</div><div class="stat-label">Uptime</div></div>
+</div>
+</div>
+<div class="nox-card">
+<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">HOẠT ĐỘNG CỦA BẠN</h4>
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-value" id="statTotalInject">0</div><div class="stat-label">Tổng Inject</div></div>
+<div class="stat-card"><div class="stat-value" id="statStreak">0</div><div class="stat-label">Chuỗi ngày</div></div>
+<div class="stat-card"><div class="stat-value" id="statTopGame" style="font-size:14px">-</div><div class="stat-label">Game chính</div></div>
+<div class="stat-card"><div class="stat-value" id="statDevice" style="font-size:14px">-</div><div class="stat-label">Thiết bị</div></div>
+</div>
+<div style="margin-top:15px">
+<p style="font-size:11px;color:var(--muted);margin-bottom:6px">GIỜ CHƠI (24H)</p>
+<div class="heatmap-grid" id="heatmapGrid"></div>
+<div class="heat-labels"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
 </div>
 </div>
 <div class="status-bar">
@@ -325,39 +354,41 @@ input:checked+.slider:before{transform:translateX(22px)}
 </div>
 <div id="sessionInfo" style="margin-top:15px;font-size:12px;color:var(--muted);text-align:center"></div>
 </div>
+</div>
 <div class="bottom-nav">
-<div class="nav-item active" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome"></span> HOME</div>
-<div class="nav-item" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch"></span> PATCH</div>
-<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog"></span> LOG</div>
-<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo"></span> INFO</div>
+<div class="nav-item active" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome"></span> <span data-i18n="home">HOME</span></div>
+<div class="nav-item" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch"></span> <span data-i18n="patch">PATCH</span></div>
+<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog"></span> <span data-i18n="log">LOG</span></div>
+<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo"></span> <span data-i18n="info">INFO</span></div>
 </div>
 </div>
 
-<!-- PAGE 3 -->
+<!-- PAGE 3: DEVICE -->
 <div id="page3" class="page">
 <header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft1"></span> QUAY LẠI</button>
-<div class="logo-text">THIẾT BỊ</div>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft1"></span> <span data-i18n="back">QUAY LẠI</span></button>
+<div class="logo-text" data-i18n="device">THIẾT BỊ</div>
 <div style="width:90px"></div>
 </header>
 <div class="content-padded">
-<input type="text" class="form-input" id="deviceNameInput" placeholder="Đặt tên cho thiết bị của bạn" maxlength="32">
-<input type="text" class="form-input" id="iccidInput" placeholder="Nhập ICCID (VD: 8984...)" maxlength="22" inputmode="numeric">
-<input type="text" class="form-input" id="meidInput" placeholder="Nhập MEID thiết bị" maxlength="14" inputmode="text">
+<input type="text" class="form-input" id="deviceNameInput" data-i18n-placeholder="deviceNamePlaceholder" placeholder="Đặt tên cho thiết bị của bạn" maxlength="32">
+<input type="text" class="form-input" id="iccidInput" data-i18n-placeholder="iccidPlaceholder" placeholder="Nhập ICCID (VD: 8984...)" maxlength="22" inputmode="numeric">
+<input type="text" class="form-input" id="meidInput" data-i18n-placeholder="meidPlaceholder" placeholder="Nhập MEID thiết bị" maxlength="14" inputmode="text">
 <div class="udid-box">
-<h4>THÔNG TIN THIẾT BỊ DI ĐỘNG</h4>
+<h4 data-i18n="deviceInfo">THÔNG TIN THIẾT BỊ DI ĐỘNG</h4>
 <div class="divider"></div>
 <div style="display:flex;justify-content:space-between;align-items:center;color:var(--blue);cursor:pointer;font-weight:500" onclick="openSheet()">
-<span>Hướng dẫn lấy thông tin</span>
+<span data-i18n="howToGet">Hướng dẫn lấy thông tin</span>
 <span class="icon-slot" id="iconChevronRight1"></span>
 </div>
 </div>
 <div id="deviceMessage"></div>
-<button class="btn-primary" style="margin-top:30px" onclick="confirmDevice(event)">XÁC NHẬN THIẾT BỊ</button>
+<button class="btn-primary" style="margin-top:30px" onclick="confirmDevice(event)"><span data-i18n="confirmDevice">XÁC NHẬN THIẾT BỊ</span></button>
+<button class="btn-primary" id="changeDeviceBtn" style="margin-top:10px;background:var(--orange);display:none" onclick="changeDevice()"><span data-i18n="changeDevice">ĐỔI THIẾT BỊ</span></button>
 </div>
 </div>
 
-<!-- PAGE 4 -->
+<!-- PAGE 4: PATCH -->
 <div id="page4" class="page">
 <header>
 <div class="logo-text">NOX <span class="small-text">PATCH</span></div>
@@ -366,7 +397,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div class="content-padded">
 <div class="title-icon"><span class="icon-slot grad" id="iconMicrochip"></span> PATCH CONTROL // AI</div>
 <p class="text-gray" style="font-size:12px;margin-bottom:25px;letter-spacing:1px">SYS.ONLINE :: SELECT MODULE</p>
-<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:14px;color:#aaa">CHỌN GAME</h3>
+<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:14px;color:#aaa" data-i18n="selectGame">CHỌN GAME</h3>
 
 <div class="game-item" onclick="selectGame('FREE FIRE VN','com.garena.game.kgvn')">
 <div class="game-icon-placeholder game-icon-ff">
@@ -391,20 +422,19 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div class="game-info"><h3>PUBG MOBILE</h3><p class="text-gray" style="font-family:monospace">com.tencent.ig</p></div>
 <span class="icon-slot arrow" id="iconAngleRight3"></span>
 </div>
-
 </div>
 <div class="bottom-nav">
-<div class="nav-item" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome2"></span> HOME</div>
-<div class="nav-item active" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch2"></span> PATCH</div>
-<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog2"></span> LOG</div>
-<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo2"></span> INFO</div>
+<div class="nav-item" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome2"></span> <span data-i18n="home">HOME</span></div>
+<div class="nav-item active" onclick="navTo('page4')"><span class="icon-slot" id="iconNavPatch2"></span> <span data-i18n="patch">PATCH</span></div>
+<div class="nav-item" onclick="navTo('page7')"><span class="icon-slot" id="iconNavLog2"></span> <span data-i18n="log">LOG</span></div>
+<div class="nav-item" onclick="navTo('page6')"><span class="icon-slot" id="iconNavInfo2"></span> <span data-i18n="info">INFO</span></div>
 </div>
 </div>
 
-<!-- PAGE 5 -->
+<!-- PAGE 5: INJECT -->
 <div id="page5" class="page">
 <header>
-<button class="btn-header" onclick="navTo('page4')"><span class="icon-slot" id="iconArrowLeft2"></span> TRỞ LẠI</button>
+<button class="btn-header" onclick="navTo('page4')"><span class="icon-slot" id="iconArrowLeft2"></span> <span data-i18n="back">TRỞ LẠI</span></button>
 <div class="logo-text">INJECT</div>
 <div style="width:90px"></div>
 </header>
@@ -434,7 +464,6 @@ input:checked+.slider:before{transform:translateX(22px)}
 </button>
 </div>
 
-<!-- TÍNH NĂNG 6: CẤU HÌNH MOD -->
 <div class="nox-card">
 <h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconShieldH4"></span> BẢO VỆ TÀI KHOẢN & MOD</h4>
 <div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
@@ -453,9 +482,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <p style="font-size:13px;color:#ccc"><span class="icon-slot" id="iconMicrochip2"></span> Trạng thái: <span style="color:var(--green)">Sẵn sàng</span></p>
 </div>
 
-<!-- KHU VỰC CẤU HÌNH MOD -->
 <div class="mod-selector" id="modSelector">
-  <!-- Các mod sẽ được tự động sinh ra bằng JS dựa vào cấp bậc VIP/PRO/FREE -->
   <div style="color:var(--muted);font-size:13px;text-align:center;">Đang tải danh sách mod...</div>
 </div>
 
@@ -475,19 +502,19 @@ input:checked+.slider:before{transform:translateX(22px)}
 </div>
 </div>
 
-<!-- PAGE 6 -->
+<!-- PAGE 6: SETTINGS -->
 <div id="page6" class="page">
 <header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft3"></span> TRANG CHỦ</button>
-<div class="logo-text">CÀI ĐẶT</div>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft3"></span> <span data-i18n="home">TRANG CHỦ</span></button>
+<div class="logo-text" data-i18n="settings">CÀI ĐẶT</div>
 <div style="width:90px"></div>
 </header>
 <div class="content-padded">
-<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileUp"></span> CHỌN TỆP TỪ THIẾT BỊ</h3>
+<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileUp"></span> <span data-i18n="fileUpload">CHỌN TỆP TỪ THIẾT BỊ</span></h3>
 <div class="file-upload-area" onclick="document.getElementById('fileInput').click()" style="border:2px dashed var(--border);border-radius:16px;padding:40px 20px;text-align:center;background:var(--panel);cursor:pointer">
 <div class="icon-slot grad" id="iconCloudUpload" style="font-size:44px;margin:0 auto 15px;width:44px;height:44px"></div>
-<p style="font-size:16px;font-weight:500">Nhấn để chọn file cấu hình</p>
-<p class="text-gray" style="font-size:12px;margin-top:5px">Hỗ trợ mọi định dạng file</p>
+<p style="font-size:16px;font-weight:500" data-i18n="fileClick">Nhấn để chọn file cấu hình</p>
+<p class="text-gray" style="font-size:12px;margin-top:5px" data-i18n="fileSupport">Hỗ trợ mọi định dạng file</p>
 <input type="file" id="fileInput" style="display:none" accept="*/*" onchange="handleFileSelect(event)">
 </div>
 <div id="selectedFileBox" style="border:1px solid var(--purple);border-radius:12px;padding:15px;background:rgba(138,43,226,.05);display:none;margin-bottom:20px;margin-top:20px">
@@ -506,28 +533,17 @@ input:checked+.slider:before{transform:translateX(22px)}
 
 <h3 style="color:var(--blue);margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconServerDot2"></span> SYSTEM RESOURCES</h3>
 <div class="resource-item">
-    <div class="resource-info">
-        <h5>Backend API</h5>
-        <p>Trạng thái Server</p>
-    </div>
+    <div class="resource-info"><h5>Backend API</h5><p>Trạng thái Server</p></div>
     <span class="resource-status loading" id="status-keys">LOADING...</span>
 </div>
 <div class="res-preview" id="preview-keys"></div>
-
 <div class="resource-item">
-    <div class="resource-info">
-        <h5>Package Info</h5>
-        <p>Phiên bản</p>
-    </div>
+    <div class="resource-info"><h5>Package Info</h5><p>Phiên bản</p></div>
     <span class="resource-status loading" id="status-package">LOADING...</span>
 </div>
 <div class="res-preview" id="preview-package"></div>
-
 <div class="resource-item">
-    <div class="resource-info">
-        <h5>Uptime</h5>
-        <p>Thời gian hoạt động</p>
-    </div>
+    <div class="resource-info"><h5>Uptime</h5><p>Thời gian hoạt động</p></div>
     <span class="resource-status loading" id="status-server">LOADING...</span>
 </div>
 <div class="res-preview" id="preview-server"></div>
@@ -548,17 +564,26 @@ input:checked+.slider:before{transform:translateX(22px)}
 <label class="switch"><input type="checkbox" id="themeToggle" onchange="toggleTheme()"><span class="slider"></span></label>
 </div>
 </div>
-<button class="btn-primary" style="background:var(--red);color:#fff;margin-top:20px;clip-path:none;border-radius:10px" onclick="logout()">
+
+<div style="display:flex;gap:10px;margin-top:20px">
+<button class="btn-primary" style="background:var(--green);color:#fff;clip-path:none;border-radius:10px;font-size:14px;padding:14px" onclick="exportSettings()">📤 EXPORT</button>
+<button class="btn-primary" style="background:var(--blue);color:#fff;clip-path:none;border-radius:10px;font-size:14px;padding:14px" onclick="importSettings()">📥 IMPORT</button>
+</div>
+<input type="file" id="importFile" style="display:none" accept="application/json" onchange="handleImport(event)">
+
+<button class="btn-primary" style="background:var(--purple);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="showKeyQR()">📱 MÃ QR KEY</button>
+
+<button class="btn-primary" style="background:var(--red);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="logout()">
 <span class="icon-slot" id="iconLogout"></span> ĐĂNG XUẤT
 </button>
 </div>
 </div>
 
-<!-- PAGE 7 -->
+<!-- PAGE 7: LOG -->
 <div id="page7" class="page">
 <header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft4"></span> QUAY LẠI</button>
-<div class="logo-text">NHẬT KÝ</div>
+<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft4"></span> <span data-i18n="back">QUAY LẠI</span></button>
+<div class="logo-text" data-i18n="log">NHẬT KÝ</div>
 <button class="btn-header" onclick="exportLog()"><span class="icon-slot" id="iconDownload"></span></button>
 </header>
 <div class="content-padded">
@@ -578,7 +603,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <button class="modal-btn primary" style="margin-top:20px;width:100%" onclick="closeSheet()">Đã hiểu</button>
 </div>
 
-<div class="version-badge">v2.2.0</div>
+<div class="version-badge">v3.0.0</div>
 
 <script>
 const SERVER_URL = 'https://astra-sever.onrender.com';
@@ -648,27 +673,83 @@ iconToastInfo:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1
 
 function applyIcons(){Object.keys(ICONS).forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=ICONS[id]})}
 
+/* ==================== I18N ==================== */
+const I18N = {
+  vi: {
+    tagline: 'KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.',
+    keyLabel: 'KEY TRUY CẬP', inputPlaceholder: 'Nhập mã truy cập...',
+    paste: 'DÁN', unlock: 'MỞ KHÓA',
+    noKey: 'Chưa có key? Liên hệ admin để được cấp.',
+    home: 'HOME', patch: 'PATCH', log: 'LOG', info: 'INFO',
+    back: 'QUAY LẠI', device: 'THIẾT BỊ', settings: 'CÀI ĐẶT',
+    chooseAction: 'Chọn hành động để bắt đầu',
+    sessionStats: 'THỐNG KÊ PHIÊN', remain: 'Còn lại', injects: 'Lần Inject',
+    deviceNamePlaceholder: 'Đặt tên cho thiết bị của bạn',
+    iccidPlaceholder: 'Nhập ICCID (VD: 8984...)',
+    meidPlaceholder: 'Nhập MEID thiết bị',
+    deviceInfo: 'THÔNG TIN THIẾT BỊ DI ĐỘNG',
+    howToGet: 'Hướng dẫn lấy thông tin',
+    confirmDevice: 'XÁC NHẬN THIẾT BỊ', changeDevice: 'ĐỔI THIẾT BỊ',
+    selectGame: 'CHỌN GAME',
+    fileUpload: 'CHỌN TỆP TỪ THIẾT BỊ',
+    fileClick: 'Nhấn để chọn file cấu hình',
+    fileSupport: 'Hỗ trợ mọi định dạng file'
+  },
+  en: {
+    tagline: 'NO ACCOUNT. NO PASSWORD. JUST YOUR KEY.',
+    keyLabel: 'ACCESS KEY', inputPlaceholder: 'Enter access code...',
+    paste: 'PASTE', unlock: 'UNLOCK',
+    noKey: "Don't have a key? Contact admin.",
+    home: 'HOME', patch: 'PATCH', log: 'LOG', info: 'INFO',
+    back: 'BACK', device: 'DEVICE', settings: 'SETTINGS',
+    chooseAction: 'Choose an action to start',
+    sessionStats: 'SESSION STATS', remain: 'Remaining', injects: 'Injections',
+    deviceNamePlaceholder: 'Name your device',
+    iccidPlaceholder: 'Enter ICCID (e.g: 8984...)',
+    meidPlaceholder: 'Enter device MEID',
+    deviceInfo: 'DEVICE INFORMATION',
+    howToGet: 'How to get info',
+    confirmDevice: 'CONFIRM DEVICE', changeDevice: 'CHANGE DEVICE',
+    selectGame: 'SELECT GAME',
+    fileUpload: 'SELECT FILE FROM DEVICE',
+    fileClick: 'Tap to select config file',
+    fileSupport: 'All formats supported'
+  }
+};
+let currentLang = 'vi';
+function setLang(lang) {
+  currentLang = lang;
+  Storage.set('astra_lang', lang);
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (I18N[lang]?.[key]) el.innerText = I18N[lang][key];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (I18N[lang]?.[key]) el.placeholder = I18N[lang][key];
+  });
+  const lb = $('langLabel'); if (lb) lb.innerText = lang.toUpperCase();
+}
+function toggleLang() {
+  setLang(currentLang === 'vi' ? 'en' : 'vi');
+  playSound('click'); haptic(HAPTIC.tap);
+}
+
+/* ==================== STATE ==================== */
 const AppState = {
-  MAX_RETRY: 3,
-  keyExpire: null,
-  userPlan: 'FREE', // Lưu cấp bậc hiện tại (VIP/PRO/FREE)
+  MAX_RETRY: 3, keyExpire: null, userPlan: 'FREE',
   currentIccid: '', currentMeid: '', currentDeviceName: '',
-  currentGameName: 'FREE FIRE VN',
-  currentGamePackage: 'com.garena.game.kgvn',
-  deviceId: '',
-  sessionStart: Date.now(),
-  injectCount: 0,
-  soundEnabled: true,
-  hapticEnabled: true,
-  theme: 'dark',
-  keyCheckAttempts: [],
-  version: '2.2.0',
-  serverOnline: false
+  currentGameName: 'FREE FIRE VN', currentGamePackage: 'com.garena.game.kgvn',
+  deviceId: '', sessionStart: Date.now(), injectCount: 0,
+  soundEnabled: true, hapticEnabled: true, theme: 'dark',
+  keyCheckAttempts: [], version: '3.0.0', serverOnline: false, isBound: false
 };
 const K = {
-  keyExpire:'astra_key_expire', plan:'astra_plan', iccid:'astra_iccid', meid:'astra_meid',
-  deviceId:'astra_device_id', deviceName:'astra_device_name', injectCount:'astra_inject_count', sound:'astra_sound',
-  haptic:'astra_haptic', theme:'astra_theme', log:'astra_log'
+  key:'astra_key', keyExpire:'astra_key_expire', plan:'astra_plan', iccid:'astra_iccid', meid:'astra_meid',
+  deviceId:'astra_device_id', deviceName:'astra_device_name', injectCount:'astra_inject_count',
+  injectLog:'astra_inject_log', sound:'astra_sound', haptic:'astra_haptic', theme:'astra_theme', log:'astra_log',
+  lang:'astra_lang'
 };
 const $ = id => document.getElementById(id);
 
@@ -680,10 +761,12 @@ const Storage = {
   setJSON(k, v) { return this.set(k, JSON.stringify(v)) }
 };
 
-function haptic(p = 10) { if (!AppState.hapticEnabled) return; if (navigator.vibrate) navigator.vibrate(p) }
+const HAPTIC = { tap: 10, success: [10, 50, 10], error: [50, 30, 50], warning: [30, 100, 30], long: 30 };
+function haptic(pattern) { if (!AppState.hapticEnabled) return; if (navigator.vibrate) navigator.vibrate(pattern) }
 
 function toast(msg, type = 'info', dur = 3000) {
   const c = $('toastContainer'); if (!c) return;
+  while (c.children.length >= 3) c.firstChild.remove();
   const ik = { success: 'iconToastSuccess', error: 'iconToastError', warn: 'iconToastWarn', info: 'iconToastInfo' }[type] || 'iconToastInfo';
   const color = { success: 'var(--green)', error: 'var(--red)', warn: 'var(--orange)', info: 'var(--blue)' }[type];
   const el = document.createElement('div');
@@ -711,7 +794,6 @@ function closeModal() { $('modalOverlay').classList.remove('show'); if (modalRes
 function openSheet() { $('bottomSheet').classList.add('show') }
 function closeSheet() { $('bottomSheet').classList.remove('show') }
 
-/* SOUND */
 let audioCtx = null;
 function getAudioCtx() {
   if (!audioCtx) {
@@ -729,31 +811,24 @@ function playSound(type) {
     osc.connect(gain); gain.connect(ctx.destination);
     const now = ctx.currentTime;
     if (type === 'success') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(800, now);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(800, now);
       osc.frequency.exponentialRampToValueAtTime(1200, now + .1);
-      gain.gain.setValueAtTime(.08, now);
-      gain.gain.exponentialRampToValueAtTime(.001, now + .3);
+      gain.gain.setValueAtTime(.08, now); gain.gain.exponentialRampToValueAtTime(.001, now + .3);
       osc.start(now); osc.stop(now + .3);
     } else if (type === 'error') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(300, now);
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(300, now);
       osc.frequency.exponentialRampToValueAtTime(150, now + .2);
-      gain.gain.setValueAtTime(.08, now);
-      gain.gain.exponentialRampToValueAtTime(.001, now + .3);
+      gain.gain.setValueAtTime(.08, now); gain.gain.exponentialRampToValueAtTime(.001, now + .3);
       osc.start(now); osc.stop(now + .3);
     } else {
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(600, now);
-      gain.gain.setValueAtTime(.03, now);
-      gain.gain.exponentialRampToValueAtTime(.001, now + .08);
+      osc.type = 'square'; osc.frequency.setValueAtTime(600, now);
+      gain.gain.setValueAtTime(.03, now); gain.gain.exponentialRampToValueAtTime(.001, now + .08);
       osc.start(now); osc.stop(now + .08);
     }
   } catch {}
 }
 function toggleSound(on) { AppState.soundEnabled = on; Storage.set(K.sound, on) }
 
-/* LOGGER */
 function logEvent(level, msg) {
   const logs = Storage.getJSON(K.log, []);
   logs.unshift({ t: Date.now(), level, msg });
@@ -781,11 +856,9 @@ function exportLog() {
   toast('Đã xuất log', 'success');
 }
 
-/* HWID */
 function getHWID() {
   const c = document.createElement('canvas'), ctx = c.getContext('2d');
-  ctx.textBaseline = 'top';
-  ctx.font = '14px Arial';
+  ctx.textBaseline = 'top'; ctx.font = '14px Arial';
   ctx.fillStyle = '#f60'; ctx.fillRect(125, 1, 62, 20);
   ctx.fillStyle = '#069'; ctx.fillText('ASTRA-NOX-SECURE', 2, 15);
   const fp = [navigator.userAgent, navigator.language, screen.colorDepth, screen.width + 'x' + screen.height, new Date().getTimezoneOffset(), navigator.hardwareConcurrency || 'unknown', c.toDataURL()].join('|');
@@ -795,15 +868,22 @@ function getHWID() {
 }
 function initDeviceId() { AppState.deviceId = getHWID(); Storage.set(K.deviceId, AppState.deviceId) }
 
+function debounce(fn, ms = 300) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms) };
+}
+
 async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 1000) {
   try {
     const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 10000);
+    const to = setTimeout(() => ctrl.abort(), opt.timeout || 15000);
     const res = await fetch(url, { ...opt, signal: ctrl.signal });
     clearTimeout(to);
     if (!res.ok && res.status >= 500) throw new Error(`HTTP ${res.status}`);
     return res;
   } catch (err) {
+    // Không retry 4xx
+    if (err.message && /HTTP 4\d\d/.test(err.message)) throw err;
     if (retries > 0) {
       $('globalLoadingText').innerText = `MẠNG YẾU. THỬ LẠI (${AppState.MAX_RETRY - retries + 1}/${AppState.MAX_RETRY})...`;
       await new Promise(r => setTimeout(r, backoff));
@@ -813,66 +893,72 @@ async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 
   }
 }
 
-/* ================= INIT ================= */
-window.addEventListener('load', () => {
-  applyIcons();
-  loadSettings();
-  initDeviceId();
-  restoreSession();
-  startKeyTimer();
-  startPingMonitor();
-  renderLogs();
-  updateStats();
-  fetchServerStatus();
-
-  setTimeout(() => {
-    $('splashScreen').classList.add('hidden');
-    logEvent('info', 'Khởi động ASTRA Client v2.2.0');
-  }, 2000);
-});
-
-/* ================= SERVER STATUS ================= */
-async function fetchServerStatus() {
+/* ==================== SERVER STATUS (CACHE) ==================== */
+let _statusCache = { data: null, at: 0 };
+let _statusAbort = null;
+async function fetchServerStatus(force = false) {
+  if (!force && _statusCache.data && Date.now() - _statusCache.at < 30000) {
+    return renderServerStatus(_statusCache.data);
+  }
+  if (_statusAbort) _statusAbort.abort();
+  _statusAbort = new AbortController();
   try {
-    const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
+    const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store', signal: _statusAbort.signal });
     const data = await res.json();
-
-    if (data.online) {
-      AppState.serverOnline = true;
-      AppState.serverInfo = data;
-
-      const sk = $('status-keys');
-      if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
-
-      const sp = $('status-package');
-      if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
-
-      const ss = $('status-server');
-      if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
-
-      const preview = $('preview-keys');
-      if (preview) {
-        preview.style.display = 'block';
-        preview.innerText = `Server URL: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nTotal keys: ${data.totalKeys}\nVersion: ${data.version}\nServer time: ${new Date(data.serverTime || Date.now()).toLocaleString('vi-VN')}`;
-      }
-
-      const pp = $('preview-package');
-      if (pp) { pp.style.display = 'block'; pp.innerText = `Version: ${data.version}\nUptime: ${Math.floor(data.uptime || 0)}s` }
-
-      const ps = $('preview-server');
-      if (ps) { ps.style.display = 'block'; ps.innerText = `Status: ONLINE\nTotal keys: ${data.totalKeys}\nUptime: ${Math.floor(data.uptime || 0)}s` }
-    } else {
-      throw new Error('Server offline');
-    }
+    _statusCache = { data, at: Date.now() };
+    renderServerStatus(data);
   } catch (e) {
+    if (e.name === 'AbortError') return;
+    renderServerStatus({ online: false });
+  }
+}
+function renderServerStatus(data) {
+  if (data.online) {
+    AppState.serverOnline = true;
+    AppState.serverInfo = data;
+    const sk = $('status-keys');
+    if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
+    const sp = $('status-package');
+    if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
+    const ss = $('status-server');
+    if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
+    const preview = $('preview-keys');
+    if (preview) {
+      preview.style.display = 'block';
+      preview.innerText = `Server: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nKeys: ${data.totalKeys}\nVersion: ${data.version}`;
+    }
+  } else {
     AppState.serverOnline = false;
     ['keys','package','server'].forEach(k => {
       const el = $(`status-${k}`);
       if (el) { el.className = 'resource-status error'; el.innerText = 'OFFLINE' }
     });
-    logEvent('error', 'Server không phản hồi: ' + e.message);
   }
 }
+
+/* ==================== INIT ==================== */
+window.addEventListener('load', () => {
+  applyIcons();
+  loadSettings();
+  initDeviceId();
+  setLang(Storage.get(K.lang, 'vi'));
+  restoreSession();
+  startKeyTimer();
+  startPingMonitor();
+  renderLogs();
+  updateStats();
+  updateAnalytics();
+  fetchServerStatus();
+  checkAppVersion();
+
+  // Ẩn skeleton hiện real
+  setTimeout(() => {
+    const sk = $('skeletonHome'); if (sk) sk.style.display = 'none';
+    const rh = $('realHome'); if (rh) rh.style.display = 'block';
+    $('splashScreen').classList.add('hidden');
+    logEvent('info', 'Khởi động ASTRA Client v3.0.0');
+  }, 2000);
+});
 
 function loadSettings() {
   AppState.soundEnabled = Storage.get(K.sound, 'true') === 'true';
@@ -887,8 +973,7 @@ function loadSettings() {
 }
 
 function updateThemeIcon() {
-  const el = $('iconThemeBtn');
-  if (!el) return;
+  const el = $('iconThemeBtn'); if (!el) return;
   el.innerHTML = AppState.theme === 'light'
     ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
     : ICONS.iconThemeBtn;
@@ -900,7 +985,7 @@ function toggleTheme() {
   Storage.set(K.theme, AppState.theme);
   updateThemeIcon();
   const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
 }
 
 function restoreSession() {
@@ -912,7 +997,7 @@ function restoreSession() {
   if (i) AppState.currentIccid = i;
   if (m) AppState.currentMeid = m;
   if (n) AppState.currentDeviceName = n;
-  
+
   if (exp) {
     AppState.keyExpire = exp;
     if (Date.now() < exp) {
@@ -922,6 +1007,11 @@ function restoreSession() {
       updateDeviceDisplays();
       updateStats();
       $('currentPlanDisplay').innerText = `Gói: ${AppState.userPlan}`;
+      if (AppState.currentIccid && AppState.currentMeid) {
+        AppState.isBound = true;
+        const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block';
+      }
+      scheduleExpiryNotification();
     } else {
       Storage.remove(K.keyExpire);
       toast('Key đã hết hạn', 'error');
@@ -943,10 +1033,10 @@ function navTo(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   const t = $(id);
   if (t) { t.classList.add('active'); t.scrollTop = 0 }
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
   updateSessionInfo();
   if (id === 'page7') renderLogs();
-  if (id === 'page2') updateStats();
+  if (id === 'page2') { updateStats(); updateAnalytics(); }
 }
 
 function showMessage(text, type, eid) {
@@ -971,7 +1061,7 @@ function toggleKeyVisibility() {
 
 function pasteKey() { $('keyInput').value = 'ASTRA-VIP-8888'; playSound('click') }
 
-/* ================= LOGIN — GỌI API THẬT ================= */
+/* ==================== LOGIN ==================== */
 async function checkKey(event) {
   if (event) createRipple(event);
   const inp = $('keyInput'), val = inp.value.trim();
@@ -989,7 +1079,7 @@ async function checkKey(event) {
   }
   AppState.keyCheckAttempts.push(now);
 
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
   const btn = $('loginBtn');
   btn.disabled = true;
   const loader = $('loadingScreen');
@@ -1008,24 +1098,31 @@ async function checkKey(event) {
     btn.disabled = false;
 
     if (data.ok && data.expire) {
-      playSound('success'); haptic([10, 50, 10]);
+      playSound('success'); haptic(HAPTIC.success);
+      Storage.set(K.key, val);
       Storage.set(K.keyExpire, data.expire);
-      Storage.set(K.plan, data.plan); // Lưu cấp bậc
+      Storage.set(K.plan, data.plan);
       AppState.keyExpire = data.expire;
       AppState.userPlan = data.plan;
       AppState.sessionStart = Date.now();
-      
-      logEvent('info', `Đăng nhập OK - plan: ${data.plan}`);
+      AppState.isBound = !!data.isDeviceRegistered;
+
+      logEvent('info', `Đăng nhập OK - plan: ${data.plan} | bound: ${AppState.isBound}`);
       toast(`Xác thực thành công! (${data.plan})`, 'success');
+      scheduleExpiryNotification();
+
       setTimeout(() => {
         inp.value = '';
         $('keyMessage').style.display = 'none';
         $('currentPlanDisplay').innerText = `Gói: ${data.plan}`;
+        if (AppState.isBound) {
+          const btn2 = $('changeDeviceBtn'); if (btn2) btn2.style.display = 'block';
+        }
         navTo('page2');
         startKeyTimer();
       }, 800);
     } else {
-      playSound('error'); haptic([50, 30, 50]);
+      playSound('error'); haptic(HAPTIC.error);
       showMessage(data.msg || 'Key không hợp lệ!', 'error', 'keyMessage');
       logEvent('warn', 'Đăng nhập thất bại: ' + (data.msg || 'unknown'));
     }
@@ -1100,13 +1197,59 @@ function updateStats() {
   const e3 = $('statUptime'); if (e3) e3.innerText = up + 'm';
 }
 
+function updateAnalytics() {
+  const injectLog = Storage.getJSON(K.injectLog, []);
+  const games = {};
+  injectLog.forEach(x => games[x.game] = (games[x.game] || 0) + 1);
+  const topGame = Object.entries(games).sort((a,b) => b[1]-a[1])[0];
+
+  const e1 = $('statTotalInject'); if (e1) e1.innerText = injectLog.length;
+  const e2 = $('statTopGame'); if (e2) e2.innerText = topGame ? topGame[0].split(' ')[0] : '-';
+  const e3 = $('statDevice'); if (e3) e3.innerText = AppState.currentDeviceName || 'iPhone';
+
+  // Streak: đếm số ngày liên tiếp có inject
+  const days = new Set(injectLog.map(x => new Date(x.t).toDateString()));
+  let streak = 0;
+  const today = new Date();
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today); d.setDate(d.getDate() - i);
+    if (days.has(d.toDateString())) streak++;
+    else if (i > 0) break;
+  }
+  const e4 = $('statStreak'); if (e4) e4.innerText = streak;
+
+  // Heatmap 24h
+  renderHeatmap(injectLog);
+}
+
+function renderHeatmap(log) {
+  const container = $('heatmapGrid'); if (!container) return;
+  const hours = Array(24).fill(0);
+  log.forEach(x => { const h = new Date(x.t).getHours(); hours[h]++ });
+  const max = Math.max(...hours, 1);
+  container.innerHTML = hours.map((v, h) => {
+    const intensity = v / max;
+    const bg = v ? `rgba(74,124,255,${0.2 + intensity * 0.8})` : 'rgba(255,255,255,0.05)';
+    return `<div class="heat-cell" title="${h}h: ${v} lần" style="background:${bg}">${v||''}</div>`;
+  }).join('');
+}
+
+function recordInject(game, mods) {
+  const log = Storage.getJSON(K.injectLog, []);
+  log.push({ t: Date.now(), game, mods });
+  if (log.length > 500) log.splice(0, log.length - 500);
+  Storage.setJSON(K.injectLog, log);
+}
+
 function startPingMonitor() {
+  let failCount = 0;
   async function ping() {
     const start = Date.now();
     try {
       const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
       const ms = Date.now() - start;
       if (res.ok) {
+        failCount = 0;
         AppState.serverOnline = true;
         const pt = $('pingText'); if (pt) pt.innerText = ms + 'ms';
         const sp = $('statPing'); if (sp) sp.innerText = ms;
@@ -1116,10 +1259,9 @@ function startPingMonitor() {
         if (dot) dot.style.color = 'var(--green)';
         const txt = $('serverStatusText');
         if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
-      } else {
-        throw new Error('not ok');
-      }
+      } else throw new Error('not ok');
     } catch {
+      failCount++;
       AppState.serverOnline = false;
       const pt = $('pingText'); if (pt) pt.innerText = 'ERR';
       const sp = $('statPing'); if (sp) sp.innerText = '--';
@@ -1128,13 +1270,14 @@ function startPingMonitor() {
       const txt = $('serverStatusText');
       if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
     }
+    // Adaptive: 10s nếu offline, 30s nếu online
+    setTimeout(ping, AppState.serverOnline ? 30000 : 10000);
   }
   ping();
-  setInterval(ping, 30000);
   setInterval(updateStats, 60000);
 }
 
-/* ================= DEVICE ================= */
+/* ==================== DEVICE ==================== */
 async function confirmDevice(event) {
   if (event) createRipple(event);
   const i = $('iccidInput').value.trim();
@@ -1160,32 +1303,99 @@ async function confirmDevice(event) {
     playSound('error'); return;
   }
 
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
   const loader = $('loadingScreen');
   $('globalLoadingText').innerText = 'ĐANG XÁC THỰC THIẾT BỊ...';
   loader.classList.add('active');
 
   try {
-    await new Promise(r => setTimeout(r, 1000));
+    // ✅ GỌI API THẬT
+    const res = await fetchWithRetry(`${SERVER_URL}/api/register-device`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: Storage.get(K.key, ''),
+        iccid: i, meid: m,
+        deviceName: n || 'iPhone',
+        hwid: AppState.deviceId
+      })
+    });
+
+    const data = await res.json();
     loader.classList.remove('active');
 
-    playSound('success'); haptic([10, 50, 10]);
+    if (!data.ok) {
+      playSound('error');
+      showMessage(data.msg || 'Đăng ký thất bại', 'error', 'deviceMessage');
+      logEvent('warn', 'Register failed: ' + data.msg);
+      return;
+    }
+
+    playSound('success'); haptic(HAPTIC.success);
     AppState.currentIccid = i;
     AppState.currentMeid = m;
     AppState.currentDeviceName = n || 'iPhone';
+    AppState.isBound = true;
+
     Storage.set(K.iccid, i);
     Storage.set(K.meid, m);
     Storage.set(K.deviceName, AppState.currentDeviceName);
+
     updateDeviceDisplays();
-    showMessage('Kết nối Server thành công!', 'success', 'deviceMessage');
-    logEvent('info', `Thiết bị: ICCID=${i.substring(0, 6)}***`);
-    toast('Đã kết nối thiết bị', 'success');
+    showMessage('Đăng ký thiết bị thành công!', 'success', 'deviceMessage');
+    logEvent('info', `Device registered: ${data.deviceId || 'unknown'}`);
+    toast(data.hardLock ? '🔒 Key đã khóa cứng vào máy!' : 'Đã đăng ký thiết bị', 'success');
+
+    const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block';
     setTimeout(() => navTo('page4'), 1000);
   } catch (err) {
     loader.classList.remove('active');
     playSound('error');
-    showMessage('Kết nối Server thất bại!', 'error', 'deviceMessage');
-    logEvent('error', 'Kết nối thiết bị thất bại: ' + err.message);
+    showMessage('Kết nối server thất bại!', 'error', 'deviceMessage');
+    logEvent('error', 'Register error: ' + err.message);
+  }
+}
+
+async function changeDevice() {
+  const ok = await showModal('Đổi thiết bị', 'Key có thể đã bị khóa cứng. Bạn chắc chắn?', 'Đổi');
+  if (!ok) return;
+
+  const i = $('iccidInput').value.trim();
+  const m = $('meidInput').value.trim();
+  if (!/^[0-9]{18,22}$/.test(i) || !/^[a-fA-F0-9]{14}$/.test(m)) {
+    toast('ICCID/MEID sai định dạng', 'error'); return;
+  }
+
+  const loader = $('loadingScreen');
+  $('globalLoadingText').innerText = 'ĐANG ĐỔI THIẾT BỊ...';
+  loader.classList.add('active');
+
+  try {
+    const res = await fetchWithRetry(`${SERVER_URL}/api/change-device`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: Storage.get(K.key, ''),
+        iccid: i, meid: m,
+        deviceName: $('deviceNameInput').value.trim() || 'iPhone',
+        reason: 'User change device'
+      })
+    });
+    const data = await res.json();
+    loader.classList.remove('active');
+    if (!data.ok) {
+      toast(data.msg || 'Không thể đổi', 'error');
+      return;
+    }
+    AppState.currentIccid = i;
+    AppState.currentMeid = m;
+    Storage.set(K.iccid, i); Storage.set(K.meid, m);
+    updateDeviceDisplays();
+    toast(`Đổi thành công (còn ${data.remainChanges ?? '?'} lần)`, 'success');
+    logEvent('info', `Đổi thiết bị: còn ${data.remainChanges}/${data.maxChanges}`);
+  } catch (e) {
+    loader.classList.remove('active');
+    toast('Lỗi kết nối', 'error');
   }
 }
 
@@ -1209,21 +1419,17 @@ if (pg2) {
   pg2.addEventListener('touchmove', e => {
     if (!pulling) return;
     teY = e.changedTouches[0].screenY;
-    if (teY - tsY > 80) {
-      pg2.classList.add('pull-active');
-      const i = $('iconPtrArrow'); if (i) i.style.transform = 'rotate(180deg)';
-    }
+    if (teY - tsY > 80) pg2.classList.add('pull-active');
   }, { passive: true });
   pg2.addEventListener('touchend', async () => {
     if (!pulling) return;
     pulling = false;
     pg2.classList.remove('pull-active');
-    const i = $('iconPtrArrow'); if (i) i.style.transform = '';
     if (teY - tsY > 80) {
       const dot = $('iconServerDot'), txt = $('serverStatusText');
       if (dot) dot.style.color = 'var(--orange)';
       if (txt) { txt.style.color = 'var(--orange)'; txt.innerText = 'CHECKING...' }
-      await fetchServerStatus();
+      await fetchServerStatus(true);
       if (AppState.serverOnline) {
         playSound('success');
         if (dot) dot.style.color = 'var(--green)';
@@ -1240,23 +1446,47 @@ if (pg2) {
   });
 }
 
-/* GAME & MOD CONFIG (TÍNH NĂNG 6) */
-function selectGame(name, pkg) {
-  playSound('click'); haptic();
+/* GAME & MOD */
+async function selectGame(name, pkg) {
+  playSound('click'); haptic(HAPTIC.tap);
+  const ok = await preflightCheck();
+  if (!ok) return;
   AppState.currentGameName = name;
   AppState.currentGamePackage = pkg;
   $('detailGameName').innerText = name;
-  
-  renderModConfig(); // Tự động load các Mod dựa vào cấp bậc
+  $('detailGamePackage').innerText = pkg;
+  renderModConfig();
   navTo('page5');
 }
 
-// Tự động sinh danh sách Mod dựa vào Plan (VIP/PRO/FREE)
+async function preflightCheck() {
+  try {
+    const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: Storage.get(K.key, '') })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      if ((data.msg || '').includes('hết hạn')) {
+        await showModal('Key hết hạn', data.msg, 'Đăng nhập lại');
+        logout();
+      } else {
+        toast(data.msg, 'error');
+      }
+      return false;
+    }
+    if (data.isDeviceRegistered && !AppState.isBound) {
+      await showModal('Cảnh báo', 'Key đã đăng ký thiết bị khác!', 'OK');
+      return false;
+    }
+    return true;
+  } catch { return true; }
+}
+
 function renderModConfig() {
   const container = $('modSelector');
   const plan = AppState.userPlan;
-  
-  // Danh sách Mod mẫu
   const allMods = [
     { id: 'aimbot', name: 'Aimbot (Tự động ngắm)', minPlan: 'VIP' },
     { id: 'wallhack', name: 'Wallhack (Xuyên tường)', minPlan: 'PRO' },
@@ -1266,12 +1496,10 @@ function renderModConfig() {
 
   let html = '';
   allMods.forEach(mod => {
-    // Logic phân quyền: Free không được dùng mod có minPlan là PRO/VIP
     const isLocked = (plan === 'FREE' && mod.minPlan !== 'FREE') || (plan === 'PRO' && mod.minPlan === 'VIP');
     const checked = isLocked ? 'disabled' : 'checked';
     const opacity = isLocked ? '0.5' : '1';
     const lockText = isLocked ? `<span style="color:var(--red);font-size:10px;margin-left:5px">(Khóa - Cần ${mod.minPlan})</span>` : '';
-
     html += `
       <div class="mod-item" style="opacity:${opacity}">
         <div class="mod-name">${mod.name} ${lockText}</div>
@@ -1283,21 +1511,17 @@ function renderModConfig() {
 }
 
 function toggleInject() {
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
   const on = $('derataToggle').checked;
   $('injectArea').style.display = on ? 'block' : 'none';
   $('injectedBadge').classList.toggle('glow', on);
-  if (on) {
-    updateDeviceDisplays();
-    renderModConfig(); // Render lại khi bật
-  }
+  if (on) { updateDeviceDisplays(); renderModConfig(); }
 }
 
 function launchGame() {
-  playSound('click'); haptic();
+  playSound('click'); haptic(HAPTIC.tap);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/i.test(navigator.userAgent);
-  
   if (!AppState.currentIccid || !AppState.currentMeid) {
     showModal('Chưa có thông tin', 'Bạn chưa nhập ICCID/MEID. Vẫn mở game?', 'Mở game').then(ok => {
       if (ok) openApp(isIOS, isAndroid);
@@ -1310,13 +1534,15 @@ function launchGame() {
 function openApp(isIOS, isAndroid) {
   const pkg = AppState.currentGamePackage || 'com.garena.game.kgvn';
   const schemes = {
-    'com.garena.game.kgvn': { ios: 'freefire://', android: 'freefire://' }
+    'com.garena.game.kgvn': { ios: 'freefire://', android: 'freefire' },
+    'com.garena.game.lienquan': { ios: 'lienquanmobile://', android: 'lienquanmobile' },
+    'com.tencent.ig': { ios: 'pubgmobile://', android: 'pubgmobile' }
   };
   const m = schemes[pkg] || schemes['com.garena.game.kgvn'];
 
   try {
     if (isAndroid) {
-      const intent = `intent://launch/#Intent;scheme=${m.android.replace('://','')};package=${pkg};end`;
+      const intent = `intent://launch/#Intent;scheme=${m.android};package=${pkg};end`;
       window.location.href = intent;
     } else if (isIOS) {
       const iframe = document.createElement('iframe');
@@ -1364,17 +1590,14 @@ function clearFile() {
   playSound('click');
 }
 
-/* MOD LOADING & INJECT */
+/* INJECT — GỌI API THẬT */
 async function startModLoading(title) {
-  playSound('click'); haptic();
-  
-  // Thu thập các Mod đã chọn
   const selectedMods = [];
   document.querySelectorAll('.mod-check').forEach(cb => {
     if (cb.checked) selectedMods.push(cb.id.replace('mod-', ''));
   });
 
-  if(title === 'Đang Inject Game' && selectedMods.length === 0) {
+  if (title === 'Đang Inject Game' && selectedMods.length === 0) {
     toast('Vui lòng chọn ít nhất 1 Mod!', 'warn');
     return;
   }
@@ -1383,11 +1606,38 @@ async function startModLoading(title) {
   const bar = $('progressBar');
   const txt = $('progressText');
   const tt = $('modLoadingTitle');
-  
+
   tt.innerText = title;
-  bar.style.width = '0%';
-  txt.innerText = '0%';
+  bar.style.width = '0%'; txt.innerText = '0%';
   screen.classList.add('active');
+
+  let realPayload = null;
+  if (title === 'Đang Inject Game') {
+    try {
+      const res = await fetchWithRetry(`${SERVER_URL}/api/inject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: Storage.get(K.key, ''),
+          game: AppState.currentGamePackage,
+          mods: selectedMods
+        }),
+        timeout: 20000
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        screen.classList.remove('active');
+        toast(data.msg || 'Inject thất bại', 'error');
+        logEvent('error', 'Inject: ' + data.msg);
+        return;
+      }
+      realPayload = data.payloadBase64;
+    } catch (e) {
+      screen.classList.remove('active');
+      toast('Lỗi kết nối inject', 'error');
+      return;
+    }
+  }
 
   let p = 0;
   const it = setInterval(() => {
@@ -1395,14 +1645,13 @@ async function startModLoading(title) {
     if (p > 100) p = 100;
     bar.style.width = p + '%';
     txt.innerText = Math.floor(p) + '%';
-    
+
     if (p >= 100) {
       clearInterval(it);
       setTimeout(() => {
         screen.classList.remove('active');
-        playSound('success');
-        haptic([10, 50, 10]);
-        
+        playSound('success'); haptic(HAPTIC.success);
+
         if (title === 'Đang kích hoạt Anti-Ban') {
           $('antiBanToggle').checked = true;
           updateAntiBanStatus(true);
@@ -1415,9 +1664,10 @@ async function startModLoading(title) {
         } else if (title === 'Đang Inject Game') {
           AppState.injectCount++;
           Storage.set(K.injectCount, AppState.injectCount);
-          updateStats();
+          recordInject(AppState.currentGameName, selectedMods);
+          updateStats(); updateAnalytics();
           toast(`Inject thành công [${selectedMods.join(', ')}]`, 'success');
-          logEvent('info', `Inject: ${AppState.currentGameName} [${selectedMods.join(', ')}]`);
+          logEvent('info', `Inject OK: ${AppState.currentGameName} | payload: ${realPayload?.substring(0,16)}...`);
         }
       }, 500);
     }
@@ -1427,8 +1677,8 @@ async function startModLoading(title) {
 async function logout() {
   const ok = await showModal('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', 'Đăng xuất');
   if (!ok) return;
-  Storage.remove(K.keyExpire);
-  Storage.remove(K.plan);
+  Storage.remove(K.key); Storage.remove(K.keyExpire); Storage.remove(K.plan);
+  Storage.remove(K.iccid); Storage.remove(K.meid); Storage.remove(K.deviceName);
   if (window._kt) clearInterval(window._kt);
   AppState.keyExpire = null;
   logEvent('info', 'Đăng xuất');
@@ -1436,6 +1686,102 @@ async function logout() {
   setTimeout(() => location.reload(), 500);
 }
 
+/* ==================== QR / EXPORT / IMPORT / UPDATE ==================== */
+function showKeyQR() {
+  const key = Storage.get(K.key, '');
+  if (!key) return toast('Chưa có key', 'warn');
+  if (!window.QRCode) return toast('Thư viện QR chưa tải', 'error');
+  const canvas = document.createElement('canvas');
+  QRCode.toCanvas(canvas, key, { width: 240, margin: 2, color: { dark: '#000', light: '#fff' } }, err => {
+    if (err) { toast('Lỗi tạo QR', 'error'); return; }
+    const sheet = $('bottomSheet');
+    sheet.innerHTML = `
+      <div class="sheet-handle"></div>
+      <h3 style="font-family:Orbitron;margin-bottom:15px">MÃ QR KEY</h3>
+      <div style="text-align:center;padding:20px;background:#fff;border-radius:12px;margin-bottom:15px">
+        ${canvas.outerHTML}
+      </div>
+      <p style="text-align:center;font-size:12px;color:var(--muted)">Quét để đăng nhập nhanh</p>
+      <button class="modal-btn primary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>
+    `;
+    sheet.classList.add('show');
+  });
+}
+
+function exportSettings() {
+  const settings = {
+    theme: AppState.theme,
+    sound: AppState.soundEnabled,
+    haptic: AppState.hapticEnabled,
+    deviceName: AppState.currentDeviceName,
+    lang: currentLang,
+    version: AppState.version,
+    exportedAt: new Date().toISOString()
+  };
+  const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `astra-config-${Date.now()}.json`;
+  a.click();
+  toast('Đã xuất cấu hình', 'success');
+}
+
+function importSettings() { $('importFile').click() }
+
+function handleImport(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const s = JSON.parse(ev.target.result);
+      if (s.theme) { AppState.theme = s.theme; document.body.setAttribute('data-theme', s.theme); Storage.set(K.theme, s.theme); }
+      if (typeof s.sound === 'boolean') { AppState.soundEnabled = s.sound; Storage.set(K.sound, s.sound) }
+      if (typeof s.haptic === 'boolean') { AppState.hapticEnabled = s.haptic; Storage.set(K.haptic, s.haptic) }
+      if (s.deviceName) { AppState.currentDeviceName = s.deviceName; Storage.set(K.deviceName, s.deviceName) }
+      if (s.lang) setLang(s.lang);
+      loadSettings(); updateDeviceDisplays();
+      toast('Đã nhập cấu hình', 'success');
+    } catch { toast('File không hợp lệ', 'error') }
+  };
+  reader.readAsText(f);
+  e.target.value = '';
+}
+
+async function checkAppVersion() {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/status`);
+    const data = await res.json();
+    const latest = (data.version || '').split('-')[0];
+    if (latest && compareVersion(latest, AppState.version) > 0) {
+      showModal('Cập nhật mới', `Có phiên bản ${latest}. Cập nhật ngay?`, 'Cập nhật')
+        .then(ok => ok && toast('Vui lòng liên hệ admin để nhận bản cập nhật', 'info'));
+    }
+  } catch {}
+}
+function compareVersion(a, b) {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i]||0) > (pb[i]||0)) return 1;
+    if ((pa[i]||0) < (pb[i]||0)) return -1;
+  }
+  return 0;
+}
+
+function scheduleExpiryNotification() {
+  const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
+  if (!exp) return;
+  const remain = exp - Date.now();
+  const warnAt = 24 * 60 * 60 * 1000;
+  if (remain > warnAt && remain < 7 * 24 * 60 * 60 * 1000) {
+    setTimeout(() => {
+      toast('⚠️ Key sắp hết hạn trong 24h!', 'warn', 8000);
+      logEvent('warn', 'Key sắp hết hạn');
+    }, remain - warnAt);
+  }
+}
+
+/* ==================== KEYBOARD ==================== */
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === 'Enter') {
     if ($('page1').classList.contains('active')) checkKey();
@@ -1444,6 +1790,14 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); closeSheet() }
   if (e.ctrlKey && e.shiftKey && e.key === 'D') { e.preventDefault(); toggleTheme() }
 });
+
+// Debounce input validation
+document.getElementById('iccidInput')?.addEventListener('input', debounce(e => {
+  e.target.classList.toggle('invalid', e.target.value && !/^\d{18,22}$/.test(e.target.value));
+}));
+document.getElementById('meidInput')?.addEventListener('input', debounce(e => {
+  e.target.classList.toggle('invalid', e.target.value && !/^[a-fA-F0-9]{14}$/.test(e.target.value));
+}));
 </script>
 </body>
 </html>
