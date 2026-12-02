@@ -15,10 +15,11 @@ app.use(express.json({ limit: '5mb' }));
 /* =====================================================================
  * 1. DATABASE
  * ===================================================================== */
-const DB_FILE = path.join(__dirname, 'keys.json');
-const MATCHES_FILE = path.join(__dirname, 'matches.json');
-const REPLAYS_FILE = path.join(__dirname, 'replays.json');
-const CONFIG_FILE = path.join(__dirname, 'configs.json');
+const DB_FILE         = path.join(__dirname, 'keys.json');
+const MATCHES_FILE    = path.join(__dirname, 'matches.json');
+const REPLAYS_FILE    = path.join(__dirname, 'replays.json');
+const CONFIGS_FILE    = path.join(__dirname, 'configs.json');
+const MOD_STATES_FILE = path.join(__dirname, 'mod_states.json');
 
 const DEFAULT_KEYS = [
   { key: "ASTRA-VIP-8888",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
@@ -29,10 +30,7 @@ const DEFAULT_KEYS = [
 
 function loadJSON(file, fallback) {
   try {
-    if (fs.existsSync(file)) {
-      const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
-      return data;
-    }
+    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf-8'));
   } catch (e) { console.error('[DB] Load error:', file, e.message); }
   return fallback;
 }
@@ -41,14 +39,13 @@ function saveJSON(file, data) {
   catch (e) { console.error('[DB] Save error:', file, e.message); }
 }
 
-let KEYS_DB = loadJSON(DB_FILE, { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) });
+let KEYS_DB    = loadJSON(DB_FILE, { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) });
 let MATCHES_DB = loadJSON(MATCHES_FILE, { matches: [] });
 let REPLAYS_DB = loadJSON(REPLAYS_FILE, { replays: [] });
-let CONFIGS_DB = loadJSON(CONFIG_FILE, { configs: {} });
+let CONFIGS_DB = loadJSON(CONFIGS_FILE, { configs: {} });
+let MOD_STATES = loadJSON(MOD_STATES_FILE, { states: {} });
 
 if (!KEYS_DB.keys) KEYS_DB = { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) };
-
-// Migrate keys cũ
 KEYS_DB.keys.forEach(k => {
   if (typeof k.hardLock === 'undefined') k.hardLock = false;
   if (typeof k.changeCount === 'undefined') k.changeCount = 0;
@@ -56,10 +53,11 @@ KEYS_DB.keys.forEach(k => {
   if (!Array.isArray(k.history)) k.history = [];
 });
 
-function saveDB() { saveJSON(DB_FILE, KEYS_DB); }
-function saveMatches() { saveJSON(MATCHES_FILE, MATCHES_DB); }
-function saveReplays() { saveJSON(REPLAYS_FILE, REPLAYS_DB); }
-function saveConfigs() { saveJSON(CONFIG_FILE, CONFIGS_DB); }
+function saveDB()        { saveJSON(DB_FILE, KEYS_DB); }
+function saveMatches()   { saveJSON(MATCHES_FILE, MATCHES_DB); }
+function saveReplays()   { saveJSON(REPLAYS_FILE, REPLAYS_DB); }
+function saveConfigs()   { saveJSON(CONFIGS_FILE, CONFIGS_DB); }
+function saveModStates() { saveJSON(MOD_STATES_FILE, MOD_STATES); }
 
 /* =====================================================================
  * 2. TIỆN ÍCH
@@ -77,7 +75,7 @@ function cleanExpiredKeys() {
 setInterval(cleanExpiredKeys, 60 * 60 * 1000);
 
 function normalizeICCID(raw) { if (!raw) return null; const s = String(raw).replace(/[\s-]/g, ''); return /^\d{19,20}$/.test(s) ? s : null; }
-function normalizeMEID(raw) { if (!raw) return null; const s = String(raw).replace(/[\s:-]/g, '').toUpperCase(); if (/^[0-9A-F]{14}$/.test(s)) return s; if (/^\d{18}$/.test(s)) return s; return null; }
+function normalizeMEID(raw)  { if (!raw) return null; const s = String(raw).replace(/[\s:-]/g, '').toUpperCase(); if (/^[0-9A-F]{14}$/.test(s)) return s; if (/^\d{18}$/.test(s)) return s; return null; }
 function makeDeviceId(iccid, meid) { if (!iccid || !meid) return null; return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase(); }
 function findKeyByDevice(iccid, meid, excludeKey) { return KEYS_DB.keys.find(k => k.key !== excludeKey && k.iccid === iccid && k.meid === meid); }
 function findValidKey(keyRaw) {
@@ -95,21 +93,34 @@ function generateKeyString(prefix = 'ASTRA', plan = 'VIP', length = 8) {
   return `${prefix}-${plan}-${s}`;
 }
 function auditLog(action, data) {
-  try {
-    const log = { t: new Date().toISOString(), action, ...data };
-    fs.appendFileSync(path.join(__dirname, 'audit.log'), JSON.stringify(log) + '\n', 'utf-8');
-  } catch {}
+  try { fs.appendFileSync(path.join(__dirname, 'audit.log'), JSON.stringify({ t: new Date().toISOString(), action, ...data }) + '\n', 'utf-8'); }
+  catch {}
 }
 
 /* =====================================================================
- * 3. RATE LIMIT
+ * 3. MOD STATE MANAGER
  * ===================================================================== */
-const keyLimiter = rateLimit({ windowMs: 60*1000, max: 15, message: { ok: false, msg: 'Quá nhiều lần thử. Đợi 1 phút.' } });
-const injectLimiter = rateLimit({ windowMs: 60*1000, max: 30, message: { ok: false, msg: 'Quá nhiều inject.' } });
+function getModState(deviceId) {
+  if (!MOD_STATES.states[deviceId]) {
+    MOD_STATES.states[deviceId] = {
+      aimbot: false, wallhack: false, speed: false, antiban: false,
+      fly: false, norecoil: false, magicbullet: false,
+      configs: {},
+      lastUpdate: Date.now()
+    };
+  }
+  return MOD_STATES.states[deviceId];
+}
+
+/* =====================================================================
+ * 4. RATE LIMIT
+ * ===================================================================== */
+const keyLimiter     = rateLimit({ windowMs: 60*1000, max: 15, message: { ok: false, msg: 'Quá nhiều lần thử' } });
+const injectLimiter  = rateLimit({ windowMs: 60*1000, max: 30, message: { ok: false, msg: 'Quá nhiều inject' } });
 const aimlockLimiter = rateLimit({ windowMs: 1000, max: 60, message: { ok: false, msg: 'Aimlock quá nhanh' } });
 
 /* =====================================================================
- * 4. MIDDLEWARE
+ * 5. MIDDLEWARE
  * ===================================================================== */
 function requireBoundDevice(req, res, next) {
   const { key } = req.body || {};
@@ -126,14 +137,14 @@ function requireAdmin(req, res, next) {
 }
 
 /* =====================================================================
- * 5. CONSTANTS
+ * 6. CONSTANTS
  * ===================================================================== */
 const MOD_PLAN_REQUIRED = { aimbot: 'VIP', wallhack: 'PRO', speed: 'FREE', antiban: 'PRO', fly: 'VIP', norecoil: 'PRO', magicbullet: 'VIP' };
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
 const SUPPORTED_GAMES = ['com.garena.game.kgvn', 'com.garena.game.lienquan', 'com.tencent.ig', 'com.dts.freefireth'];
 
 /* =====================================================================
- * 6. ROUTES - KEY / DEVICE
+ * 7. KEY / DEVICE ROUTES
  * ===================================================================== */
 app.post('/api/check-key', keyLimiter, (req, res) => {
   const { key } = req.body || {};
@@ -242,7 +253,7 @@ app.post('/api/unbind', requireAdmin, (req, res) => {
 });
 
 /* =====================================================================
- * 7. ADMIN - FULL SUITE
+ * 8. ADMIN ROUTES
  * ===================================================================== */
 app.post('/api/admin/set-hardlock', requireAdmin, (req, res) => {
   const { key, hardLock } = req.body || {};
@@ -333,46 +344,178 @@ app.post('/api/admin/stats', requireAdmin, (req, res) => {
   res.json({ ok: true, total, active, expired, unused, bound, hardLocked, byPlan, uptime: Math.floor(process.uptime()), totalMatches: MATCHES_DB.matches.length, totalReplays: REPLAYS_DB.replays.length });
 });
 
+app.post('/api/admin/backup', requireAdmin, (req, res) => {
+  const backup = { timestamp: new Date().toISOString(), version: '3.4.0', keys: KEYS_DB, matches: MATCHES_DB, replays: REPLAYS_DB, configs: CONFIGS_DB, modStates: MOD_STATES };
+  auditLog('BACKUP', { ip: req.ip });
+  return res.json({ ok: true, backup });
+});
+
+app.post('/api/admin/restore', requireAdmin, (req, res) => {
+  const { backup } = req.body || {};
+  if (!backup || !backup.keys) return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ' });
+  if (backup.keys) { KEYS_DB = backup.keys; saveDB(); }
+  if (backup.matches) { MATCHES_DB = backup.matches; saveMatches(); }
+  if (backup.replays) { REPLAYS_DB = backup.replays; saveReplays(); }
+  if (backup.configs) { CONFIGS_DB = backup.configs; saveConfigs(); }
+  if (backup.modStates) { MOD_STATES = backup.modStates; saveModStates(); }
+  auditLog('RESTORE', { ip: req.ip });
+  return res.json({ ok: true, msg: 'Đã restore' });
+});
+
 /* =====================================================================
- * 8. INJECT ENGINE
+ * 9. MOD STATE ROUTES (MỚI v3.4)
+ * ===================================================================== */
+app.post('/api/mod/toggle', requireBoundDevice, (req, res) => {
+  const { modId, enabled, config } = req.body || {};
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+
+  if (!MOD_PLAN_REQUIRED[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
+
+  const userRank = PLAN_RANK[found.plan] ?? 0;
+  const requiredRank = PLAN_RANK[MOD_PLAN_REQUIRED[modId]] ?? 0;
+  if (userRank < requiredRank) return res.status(403).json({ ok: false, msg: `Gói ${found.plan} cần ${MOD_PLAN_REQUIRED[modId]}` });
+
+  const state = getModState(deviceId);
+  state[modId] = !!enabled;
+  if (config) state.configs[modId] = config;
+  state.lastUpdate = Date.now();
+  saveModStates();
+
+  console.log(`[MOD] ${found.deviceName} | ${modId} → ${enabled ? 'ON' : 'OFF'}`);
+
+  return res.json({ ok: true, msg: `${enabled ? 'BẬT' : 'TẮT'} ${modId}`, modId, enabled: !!enabled, config: state.configs[modId] || null });
+});
+
+app.post('/api/mod/status', requireBoundDevice, (req, res) => {
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  const state = getModState(deviceId);
+  return res.json({ ok: true, state });
+});
+
+app.post('/api/mod/config', requireBoundDevice, (req, res) => {
+  const { modId, config } = req.body || {};
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  if (!MOD_PLAN_REQUIRED[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
+  const state = getModState(deviceId);
+  state.configs[modId] = config || {};
+  state.lastUpdate = Date.now();
+  saveModStates();
+  return res.json({ ok: true, msg: 'Đã cập nhật config', config: state.configs[modId] });
+});
+
+/* =====================================================================
+ * 10. INJECT ENGINE (DÙNG STATE)
  * ===================================================================== */
 app.post('/api/inject', injectLimiter, requireBoundDevice, (req, res) => {
-  const { game, mods, config, timestamp } = req.body || {};
+  const { game, timestamp } = req.body || {};
   const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  const state = getModState(deviceId);
+
   if (timestamp && Math.abs(Date.now() - timestamp) > 60000) return res.status(400).json({ ok: false, msg: 'Request hết hạn' });
   if (!SUPPORTED_GAMES.includes(game)) return res.status(400).json({ ok: false, msg: 'Game không hỗ trợ' });
+
+  const activeMods = Object.keys(MOD_PLAN_REQUIRED).filter(m => state[m] === true);
+  if (!activeMods.length) return res.status(400).json({ ok: false, msg: 'Chưa bật mod nào. Bật ít nhất 1 mod trước khi inject.' });
+
   const userRank = PLAN_RANK[found.plan] ?? 0;
-  const invalidMods = (mods || []).filter(m => { const need = MOD_PLAN_REQUIRED[m]; return need && userRank < PLAN_RANK[need]; });
+  const invalidMods = activeMods.filter(m => { const need = MOD_PLAN_REQUIRED[m]; return need && userRank < PLAN_RANK[need]; });
   if (invalidMods.length) return res.status(403).json({ ok: false, msg: `Gói ${found.plan} không dùng: ${invalidMods.join(', ')}`, invalidMods });
+
+  const config = {};
+  activeMods.forEach(m => { config[m] = state.configs[m] || {}; });
+
   const payload = {
     sid: crypto.randomBytes(16).toString('hex'),
-    game, mods: mods || [], config: config || {},
-    deviceId: makeDeviceId(found.iccid, found.meid),
+    game, mods: activeMods, config, deviceId,
     plan: found.plan, ts: Date.now(),
-    sig: crypto.createHmac('sha256', ADMIN_SECRET).update(JSON.stringify({ game, mods, config, ts: Date.now() })).digest('hex').substring(0, 16)
+    sig: crypto.createHmac('sha256', ADMIN_SECRET).update(JSON.stringify({ game, mods: activeMods, config })).digest('hex').substring(0, 16)
   };
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64');
-  console.log(`[INJECT] ${found.deviceName} | ${game} | mods=${(mods||[]).join(',')}`);
-  return res.json({ ok: true, msg: 'Payload OK', payloadBase64, sid: payload.sid, mods: payload.mods, config: payload.config, deviceId: payload.deviceId, expiresIn: 300 });
-});
 
-app.post('/api/aimlock', aimlockLimiter, requireBoundDevice, (req, res) => {
-  const { touchX, touchY, config = {}, targets = [] } = req.body || {};
-  if (touchX === undefined || touchY === undefined) return res.status(400).json({ ok: false, msg: 'Thiếu touchX/Y' });
-  if (!targets.length) return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: touchX, y: touchY }, noTarget: true });
-  const cx = 540, cy = 1200, fov = config.fov || 200;
-  let best = null, bestDist = Infinity;
-  targets.forEach(t => { const d = Math.hypot(t.x - cx, t.y - cy); if (d < bestDist && d < fov) { bestDist = d; best = t; } });
-  if (!best) return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: touchX, y: touchY }, noTarget: true });
-  const smooth = (config.smooth || 50) / 100;
-  const boneY = { head: best.y - 20, chest: best.y, body: best.y + 30 }[config.bone || 'chest'];
-  const finalX = touchX + (best.x - touchX) * (1 - smooth * 0.5);
-  const finalY = touchY + (boneY - touchY) * (1 - smooth * 0.5);
-  return res.json({ ok: true, original: { x: touchX, y: touchY }, processed: { x: Math.round(finalX), y: Math.round(finalY) }, target: { x: Math.round(best.x), y: Math.round(best.y), distance: Math.round(bestDist) } });
+  console.log(`[INJECT] ${found.deviceName} | ${game} | ${activeMods.join(',')}`);
+
+  return res.json({ ok: true, msg: `Inject OK (${activeMods.length} mods)`, payloadBase64, sid: payload.sid, mods: activeMods, config, deviceId, expiresIn: 300 });
 });
 
 /* =====================================================================
- * 9. MATCH & LEADERBOARD (MỚI)
+ * 11. AIMLOCK (DÙNG STATE)
+ * ===================================================================== */
+app.post('/api/aimlock', aimlockLimiter, requireBoundDevice, (req, res) => {
+  const { touchX, touchY, targets = [] } = req.body || {};
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  const state = getModState(deviceId);
+
+  if (touchX === undefined || touchY === undefined) return res.status(400).json({ ok: false, msg: 'Thiếu touchX/Y' });
+
+  if (!state.aimbot) return res.json({ ok: true, active: false, msg: 'Aimbot tắt', processed: { x: touchX, y: touchY } });
+  if (!targets.length) return res.json({ ok: true, active: true, noTarget: true, processed: { x: touchX, y: touchY } });
+
+  const cfg = state.configs.aimbot || {};
+  const fov = cfg.fov || 200;
+  const smooth = (cfg.smooth || 50) / 100;
+  const bone = cfg.bone || 'chest';
+
+  const cx = 540, cy = 1200;
+  let best = null, bestDist = Infinity;
+  targets.forEach(t => { const d = Math.hypot(t.x - cx, t.y - cy); if (d < bestDist && d < fov) { bestDist = d; best = t; } });
+
+  if (!best) return res.json({ ok: true, active: true, noTarget: true, processed: { x: touchX, y: touchY } });
+
+  const boneY = { head: best.y - 20, chest: best.y, body: best.y + 30 }[bone] || best.y;
+  const finalX = touchX + (best.x - touchX) * (1 - smooth * 0.5);
+  const finalY = touchY + (boneY - touchY) * (1 - smooth * 0.5);
+
+  return res.json({
+    ok: true, active: true,
+    original: { x: touchX, y: touchY },
+    processed: { x: Math.round(finalX), y: Math.round(finalY) },
+    target: { x: Math.round(best.x), y: Math.round(best.y), distance: Math.round(bestDist), bone },
+    config: { fov, smooth: smooth * 100, bone }
+  });
+});
+
+/* =====================================================================
+ * 12. SPEED (MỚI)
+ * ===================================================================== */
+app.post('/api/speed', requireBoundDevice, (req, res) => {
+  const { deltaTime, baseSpeed } = req.body || {};
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  const state = getModState(deviceId);
+
+  if (!state.speed) return res.json({ ok: true, active: false, speed: baseSpeed || 1 });
+
+  const cfg = state.configs.speed || {};
+  const multiplier = cfg.multiplier || 1.5;
+  return res.json({ ok: true, active: true, baseSpeed: baseSpeed || 1, multiplier, speed: (baseSpeed || 1) * multiplier });
+});
+
+/* =====================================================================
+ * 13. ANTIBAN (MỚI)
+ * ===================================================================== */
+app.post('/api/antiban/check', requireBoundDevice, (req, res) => {
+  const found = req.boundKey;
+  const deviceId = makeDeviceId(found.iccid, found.meid);
+  const state = getModState(deviceId);
+
+  if (!state.antiban) return res.json({ ok: true, active: false, level: 'off' });
+
+  const cfg = state.configs.antiban || {};
+  return res.json({
+    ok: true, active: true,
+    level: cfg.level || 'medium',
+    features: { spoofMAC: cfg.spoofMAC !== false, hideRoot: cfg.hideRoot !== false, cleanMemory: true },
+    timestamp: Date.now()
+  });
+});
+
+/* =====================================================================
+ * 14. MATCH & LEADERBOARD
  * ===================================================================== */
 app.post('/api/match/save', requireBoundDevice, (req, res) => {
   const { game, result, kills, deaths, assists, duration, mods, sessionId } = req.body || {};
@@ -381,17 +524,10 @@ app.post('/api/match/save', requireBoundDevice, (req, res) => {
   const match = {
     id: 'M-' + crypto.randomBytes(8).toString('hex'),
     deviceId: makeDeviceId(found.iccid, found.meid),
-    deviceName: found.deviceName,
-    plan: found.plan,
-    game, result,
-    kills: parseInt(kills) || 0,
-    deaths: parseInt(deaths) || 0,
-    assists: parseInt(assists) || 0,
-    duration: parseInt(duration) || 0,
-    mods: mods || [],
-    sessionId: sessionId || null,
-    timestamp: Date.now(),
-    date: new Date().toISOString()
+    deviceName: found.deviceName, plan: found.plan, game, result,
+    kills: parseInt(kills) || 0, deaths: parseInt(deaths) || 0, assists: parseInt(assists) || 0,
+    duration: parseInt(duration) || 0, mods: mods || [], sessionId: sessionId || null,
+    timestamp: Date.now(), date: new Date().toISOString()
   };
   MATCHES_DB.matches.unshift(match);
   if (MATCHES_DB.matches.length > 10000) MATCHES_DB.matches.length = 10000;
@@ -428,19 +564,13 @@ app.post('/api/leaderboard', (req, res) => {
 });
 
 /* =====================================================================
- * 10. REPLAY (MỚI)
+ * 15. REPLAY
  * ===================================================================== */
 app.post('/api/replay/save', requireBoundDevice, (req, res) => {
   const { matchId, events } = req.body || {};
   const found = req.boundKey;
   if (!matchId || !events) return res.status(400).json({ ok: false, msg: 'Thiếu matchId/events' });
-  const replay = {
-    id: 'R-' + crypto.randomBytes(8).toString('hex'),
-    matchId,
-    deviceId: makeDeviceId(found.iccid, found.meid),
-    events: Array.isArray(events) ? events.slice(0, 1000) : [],
-    timestamp: Date.now()
-  };
+  const replay = { id: 'R-' + crypto.randomBytes(8).toString('hex'), matchId, deviceId: makeDeviceId(found.iccid, found.meid), events: Array.isArray(events) ? events.slice(0, 1000) : [], timestamp: Date.now() };
   REPLAYS_DB.replays.unshift(replay);
   if (REPLAYS_DB.replays.length > 1000) REPLAYS_DB.replays.length = 1000;
   saveReplays();
@@ -452,7 +582,7 @@ app.post('/api/replay/get', (req, res) => {
   let replay = null;
   if (replayId) replay = REPLAYS_DB.replays.find(r => r.id === replayId);
   if (matchId && !replay) replay = REPLAYS_DB.replays.find(r => r.matchId === matchId);
-  if (!replay) return res.status(404).json({ ok: false, msg: 'Không tìm thấy replay' });
+  if (!replay) return res.status(404).json({ ok: false, msg: 'Không tìm thấy' });
   return res.json({ ok: true, replay });
 });
 
@@ -466,7 +596,7 @@ app.post('/api/replay/list', (req, res) => {
 });
 
 /* =====================================================================
- * 11. CONFIG SYNC (MỚI)
+ * 16. CONFIG SYNC
  * ===================================================================== */
 app.post('/api/config/save', requireBoundDevice, (req, res) => {
   const { config } = req.body || {};
@@ -489,43 +619,17 @@ app.post('/api/config/load', (req, res) => {
 });
 
 /* =====================================================================
- * 12. BACKUP/RESTORE (MỚI)
- * ===================================================================== */
-app.post('/api/admin/backup', requireAdmin, (req, res) => {
-  const backup = {
-    timestamp: new Date().toISOString(),
-    version: '3.3.0',
-    keys: KEYS_DB,
-    matches: MATCHES_DB,
-    replays: REPLAYS_DB,
-    configs: CONFIGS_DB
-  };
-  auditLog('BACKUP', { ip: req.ip });
-  return res.json({ ok: true, backup });
-});
-
-app.post('/api/admin/restore', requireAdmin, (req, res) => {
-  const { backup } = req.body || {};
-  if (!backup || !backup.keys) return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ' });
-  if (backup.keys) { KEYS_DB = backup.keys; saveDB(); }
-  if (backup.matches) { MATCHES_DB = backup.matches; saveMatches(); }
-  if (backup.replays) { REPLAYS_DB = backup.replays; saveReplays(); }
-  if (backup.configs) { CONFIGS_DB = backup.configs; saveConfigs(); }
-  auditLog('RESTORE', { ip: req.ip });
-  return res.json({ ok: true, msg: 'Đã restore' });
-});
-
-/* =====================================================================
- * 13. STATUS
+ * 17. STATUS
  * ===================================================================== */
 app.get('/api/status', (req, res) => {
   cleanExpiredKeys();
   res.json({
-    online: true, version: '3.3.0-ASTRA',
+    online: true, version: '3.4.0-ASTRA',
     totalKeys: KEYS_DB.keys.length,
     hardLockedKeys: KEYS_DB.keys.filter(k => k.hardLock).length,
     totalMatches: MATCHES_DB.matches.length,
     totalReplays: REPLAYS_DB.replays.length,
+    activeModStates: Object.keys(MOD_STATES.states).length,
     uptime: Math.floor(process.uptime()),
     supportedGames: SUPPORTED_GAMES,
     modRegistry: MOD_PLAN_REQUIRED,
@@ -533,12 +637,16 @@ app.get('/api/status', (req, res) => {
   });
 });
 
+/* =====================================================================
+ * 18. START
+ * ===================================================================== */
 app.listen(PORT, '0.0.0.0', () => {
   console.log('==================================================');
-  console.log(`  🚀 ASTRA Server v3.3 ULTIMATE`);
+  console.log(`  🚀 ASTRA Server v3.4`);
   console.log(`  📂 DB: ${DB_FILE}`);
   console.log(`  🔑 Keys: ${KEYS_DB.keys.length} | 🎮 Matches: ${MATCHES_DB.matches.length} | 🎬 Replays: ${REPLAYS_DB.replays.length}`);
   console.log(`  🎮 Games: ${SUPPORTED_GAMES.length} | Mods: ${Object.keys(MOD_PLAN_REQUIRED).length}`);
+  console.log(`  🧩 ModStates: ${Object.keys(MOD_STATES.states).length}`);
   console.log(`  🛡️  Admin: ${ADMIN_SECRET === 'ASTRA_ADMIN_SECRET_CHANGE_ME' ? '⚠️  ĐỔI NGAY!' : '✓'}`);
   console.log('==================================================');
 });
