@@ -12,6 +12,7 @@
       "expiresAt": null,
       "changeCount": 0,
       "maxChanges": 3,
+      "hardLock": true,
       "registeredAt": null,
       "history": []
     },
@@ -27,6 +28,7 @@
       "expiresAt": null,
       "changeCount": 0,
       "maxChanges": 3,
+      "hardLock": true,
       "registeredAt": null,
       "history": []
     },
@@ -42,6 +44,7 @@
       "expiresAt": null,
       "changeCount": 0,
       "maxChanges": 3,
+      "hardLock": false,
       "registeredAt": null,
       "history": []
     },
@@ -57,6 +60,7 @@
       "expiresAt": null,
       "changeCount": 0,
       "maxChanges": 1,
+      "hardLock": true,
       "registeredAt": null,
       "history": []
     }
