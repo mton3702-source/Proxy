@@ -4,24 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v3.0</title>
+<title>ASTRA CLIENT - NOX v3.3</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 <style>
-:root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;
---blue:#4a7cff;--purple:#8a2be2;--green:#4CAF50;--red:#f44336;--orange:#ff9800;
---glow:0 0 20px rgba(74,124,255,.3)}
+:root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;--blue:#4a7cff;--purple:#8a2be2;--green:#4CAF50;--red:#f44336;--orange:#ff9800;--glow:0 0 20px rgba(74,124,255,.3)}
 [data-theme="light"]{--bg:#f5f5f7;--panel:#fff;--panel2:#eaeaea;--text:#111;--muted:#666;--border:#ddd}
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Roboto',sans-serif;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--text);overflow:hidden;height:100vh;width:100vw;transition:background .3s}
-input,button{font-family:inherit}
-
+input,button,select{font-family:inherit}
 .icon-slot{display:inline-flex!important;justify-content:center;align-items:center;width:1em;height:1em;line-height:1;flex-shrink:0;color:inherit;overflow:visible}
 .icon-slot svg{width:100%;height:100%;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .icon-slot svg.fill,.icon-slot svg .fill{fill:currentColor;stroke:none}
-.icon-slot.grad svg{stroke:url(#gradPrimary)}
-.icon-slot.grad-fill svg{fill:url(#gradPrimary);stroke:none}
-
+#topProgress{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,#4a7cff,#8a2be2);width:0%;z-index:99999;transition:width .3s}
 #toastContainer{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;flex-direction:column;gap:10px;width:90%;max-width:400px;pointer-events:none}
 .toast{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:toastIn .4s ease;pointer-events:auto;font-size:14px}
 .toast .icon-slot{font-size:18px}
@@ -32,7 +28,6 @@ input,button{font-family:inherit}
 .toast.out{animation:toastOut .3s ease forwards}
 @keyframes toastIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
 @keyframes toastOut{to{opacity:0;transform:translateY(-20px)}}
-
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99998;display:none;justify-content:center;align-items:center;padding:20px;backdrop-filter:blur(4px);opacity:0;transition:opacity .3s}
 .modal-overlay.show{display:flex;opacity:1}
 .modal-box{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:24px;max-width:400px;width:100%;transform:scale(.9);transition:transform .3s}
@@ -44,17 +39,14 @@ input,button{font-family:inherit}
 .modal-btn.primary{background:var(--blue);color:#fff}
 .modal-btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
 .modal-btn:active{transform:scale(.97)}
-
 #splashScreen{position:fixed;inset:0;background:#000;z-index:10000;display:flex;flex-direction:column;justify-content:center;align-items:center;transition:opacity .8s,visibility .8s}
 #splashScreen.hidden{opacity:0;visibility:hidden}
 .splash-logo{width:100px;height:100px;animation:pulseLogo 2s infinite alternate}
 @keyframes pulseLogo{from{filter:drop-shadow(0 0 5px #fff)}to{filter:drop-shadow(0 0 25px #4a7cff)}}
 .splash-version{position:absolute;bottom:30px;color:#444;font-size:11px;font-family:monospace}
-
 .page{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:1;overflow-y:auto}
 .page.active{display:flex;animation:fadeIn .3s ease}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-
 header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border-bottom:1px solid var(--border);background:var(--bg);position:sticky;top:0;z-index:100}
 .logo-text{font-family:'Orbitron';font-weight:900;font-size:20px;letter-spacing:1px}
 .small-text{font-size:12px;color:var(--muted);font-weight:400;font-family:'Roboto'}
@@ -62,14 +54,11 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
 .btn-header{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:8px 12px;font-size:12px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:.2s}
 .btn-header:hover{background:var(--panel)}
 .btn-header .icon-slot{font-size:15px}
-
 .content-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
 .content-padded{padding:20px;flex:1;padding-bottom:100px}
-
 .custom-app-icon{width:120px;height:120px;margin-bottom:20px;display:flex;justify-content:center;align-items:center;filter:drop-shadow(0 0 20px rgba(74,124,255,.4))}
 .main-title{font-family:'Orbitron';font-size:42px;letter-spacing:6px;margin-bottom:10px;font-weight:900;background:linear-gradient(135deg,#fff,#4a7cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 .subtitle{font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:40px}
-
 .input-section{width:100%;max-width:400px;text-align:left}
 .input-label{font-size:12px;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;font-weight:500}
 .square-icon{width:6px;height:6px;background:var(--text);border-radius:1px}
@@ -78,7 +67,6 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
 .key-input-group input{flex:1;background:transparent;border:none;padding:16px;color:var(--text);font-family:'Orbitron';outline:none;font-size:14px}
 .key-input-group button{background:#222;border:none;color:var(--text);padding:0 20px;margin:4px;border-radius:6px;cursor:pointer;font-weight:bold;font-size:12px;display:flex;align-items:center;justify-content:center}
 .key-input-group button.icon-only{background:transparent;padding:0 15px;font-size:17px}
-
 .btn-primary{width:100%;background:#e0e0e0;color:#050505;border:none;padding:18px;font-family:'Orbitron';font-size:18px;font-weight:900;cursor:pointer;clip-path:polygon(0 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%);transition:.2s;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px}
 [data-theme="light"] .btn-primary{background:#111;color:#fff}
 .btn-primary .icon-slot{font-size:19px}
@@ -86,24 +74,19 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
 .btn-primary:disabled{opacity:.5;cursor:not-allowed}
 .btn-primary .ripple{position:absolute;border-radius:50%;background:rgba(0,0,0,.3);transform:scale(0);animation:ripple .6s linear;pointer-events:none}
 @keyframes ripple{to{transform:scale(4);opacity:0}}
-
 #keyMessage,#deviceMessage{margin-top:15px;font-size:14px;font-weight:500;display:none;text-align:center}
 .msg-error{color:var(--red)}.msg-success{color:var(--green)}
-
 #loadingScreen{position:fixed;inset:0;background:#000;z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center;opacity:0;pointer-events:none;transition:.3s}
 #loadingScreen.active{opacity:1;pointer-events:auto}
 .spinner{width:50px;height:50px;border:3px solid rgba(255,255,255,.1);border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:20px}
 @keyframes spin{100%{transform:rotate(360deg)}}
 .loading-text{font-family:'Orbitron';letter-spacing:2px;font-size:16px;color:#fff;text-align:center;padding:0 20px}
-
 .text-gray{color:var(--muted);font-size:14px}
 .nox-card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:20px}
 .btn-ff{width:100%;background:linear-gradient(135deg,#4a7cff,#6a5cff);color:#fff;border:none;padding:15px 20px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;transition:.2s;box-shadow:0 4px 20px rgba(74,124,255,.3)}
 .btn-ff:active{transform:scale(.98)}
-.btn-ff .icon-slot{font-size:22px}
 .status-bar{display:flex;justify-content:space-between;font-size:13px;margin-top:20px;padding:0 5px;font-weight:500;align-items:center}
 .status-bar .icon-slot{font-size:14px;margin-right:4px;vertical-align:middle}
-
 .form-input{width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);padding:16px;border-radius:10px;margin-bottom:15px;font-size:15px;text-align:center;outline:none;transition:.2s}
 .form-input:focus{border-color:var(--blue);box-shadow:var(--glow)}
 .form-input.invalid{border-color:var(--red);animation:shake .3s}
@@ -111,25 +94,14 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
 .udid-box{background:var(--panel);border-radius:12px;padding:20px;margin-top:25px;border:1px solid var(--border)}
 .udid-box h4{color:var(--muted);font-size:13px;margin-bottom:15px;font-weight:500}
 .divider{height:1px;background:var(--border);margin:15px 0}
-
 .title-icon{font-family:'Orbitron';font-size:18px;display:flex;align-items:center;gap:10px;margin-bottom:8px;font-weight:700}
 .title-icon .icon-slot{font-size:21px;color:var(--blue)}
 .game-item{display:flex;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:15px;cursor:pointer;transition:.2s;margin-bottom:15px}
 .game-item:hover{border-color:var(--blue);transform:translateY(-2px)}
 .game-info h3{font-family:'Orbitron';font-size:16px;margin-bottom:5px;font-weight:700}
 .arrow{margin-left:auto;color:var(--blue);font-size:20px}
-
-.game-icon-placeholder {width: 64px; height: 64px; border-radius: 16px; display: flex; justify-content: center; align-items: center; margin-right: 15px; position: relative; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.5); transition: transform 0.3s ease, box-shadow 0.3s ease; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1);}
-.game-item:active .game-icon-placeholder { transform: scale(0.92); }
-.game-icon-ff { background: linear-gradient(135deg, #ff416c, #ff4b2b); box-shadow: 0 0 15px rgba(255, 65, 108, 0.4); }
-.game-icon-ff svg { color: #fff; fill: #fff; stroke: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); width: 34px; height: 34px; }
-.game-icon-lq { background: linear-gradient(135deg, #00c6ff, #0072ff); box-shadow: 0 0 15px rgba(0, 198, 255, 0.4); }
-.game-icon-lq svg { color: #fff; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); width: 34px; height: 34px; }
-.game-icon-pubg { background: linear-gradient(135deg, #f7971e, #ffd200); box-shadow: 0 0 15px rgba(247, 151, 30, 0.4); }
-.game-icon-pubg svg { color: #111; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2)); width: 34px; height: 34px; }
-.game-icon-inject { width: 70px; height: 70px; border-radius: 18px; box-shadow: 0 0 20px rgba(255, 65, 108, 0.5); background: linear-gradient(135deg, #ff416c, #ff4b2b); display: flex; justify-content: center; align-items: center; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.2); }
-.game-icon-inject svg { color: #fff; fill: #fff; stroke: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4)); }
-
+.game-icon-placeholder{width:64px;height:64px;border-radius:16px;display:flex;justify-content:center;align-items:center;margin-right:15px;position:relative;overflow:hidden;box-shadow:0 4px 15px rgba(0,0,0,0.5);transition:transform 0.3s ease;flex-shrink:0;border:1px solid rgba(255,255,255,0.1)}
+.game-item:active .game-icon-placeholder{transform:scale(0.92)}
 .sync-box{background:rgba(76,175,80,.05);border:1px solid rgba(76,175,80,.2);border-radius:12px;padding:15px;text-align:center;margin-top:15px}
 .sync-box .icon-slot{font-size:13px;margin-right:4px;vertical-align:middle}
 .toggle-row{display:flex;justify-content:space-between;align-items:center}
@@ -139,22 +111,11 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
 .slider:before{position:absolute;content:"";height:20px;width:20px;left:4px;bottom:4px;background:#fff;transition:.4s;border-radius:50%}
 input:checked+.slider{background:var(--purple)}
 input:checked+.slider:before{transform:translateX(22px)}
-
 .injected-badge{margin-left:auto;background:rgba(76,175,80,.15);color:var(--green);padding:6px 12px;border-radius:20px;font-size:12px;font-weight:bold;border:1px solid rgba(76,175,80,.3);transition:all .4s;display:flex;align-items:center;gap:5px}
-.injected-badge .icon-slot{font-size:9px}
 .injected-badge.glow{box-shadow:0 0 20px rgba(76,175,80,1);background:rgba(76,175,80,.4);border-color:var(--green);color:#fff;text-shadow:0 0 8px var(--green)}
-
 #injectArea{display:none;margin-top:20px;animation:fadeIn .5s ease}
 #injectBtn{width:100%;background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;border:none;padding:18px;border-radius:12px;font-family:'Orbitron';font-size:16px;font-weight:bold;cursor:pointer;transition:.2s;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 4px 20px rgba(138,43,226,.3)}
 #injectBtn:active{transform:scale(.98)}
-#injectBtn .icon-slot{font-size:19px}
-
-.mod-selector { background: var(--panel2); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px solid var(--border); }
-.mod-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #333; }
-.mod-item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
-.mod-name { font-size: 13px; font-weight: 500; color: #ccc; }
-.mod-check { width: 18px; height: 18px; accent-color: var(--purple); cursor: pointer; }
-
 #modLoadingScreen{position:fixed;inset:0;background:rgba(5,5,5,.95);z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center;opacity:0;pointer-events:none;transition:.3s;backdrop-filter:blur(5px)}
 #modLoadingScreen.active{opacity:1;pointer-events:auto}
 .mod-loading-box{width:80%;max-width:350px;text-align:center}
@@ -163,124 +124,91 @@ input:checked+.slider:before{transform:translateX(22px)}
 .progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#4a7cff,#8a2be2);transition:width .1s linear;border-radius:5px}
 .progress-text{font-family:'Orbitron';font-size:24px;font-weight:bold;color:#fff}
 .mod-loading-title{font-size:14px;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:2px}
-
 .bottom-nav{position:fixed;bottom:0;left:0;width:100%;background:var(--panel);display:flex;justify-content:space-around;padding:15px 10px 25px;border-top:1px solid var(--border);z-index:100}
 .nav-item{display:flex;flex-direction:column;align-items:center;color:var(--muted);font-size:11px;gap:6px;cursor:pointer;transition:.2s}
 .nav-item .icon-slot{font-size:21px}
 .nav-item.active{color:var(--blue)}
-
 #keyTimer{font-family:'Orbitron';font-size:13px;color:var(--orange);margin-top:10px;text-align:center;display:none}
-#keyTimer .icon-slot{font-size:13px;margin-right:4px;vertical-align:middle}
 .key-timer-box{background:rgba(255,152,0,.1);border:1px solid rgba(255,152,0,.3);border-radius:10px;padding:10px;margin-top:15px;text-align:center}
-
 #ptr-indicator{position:absolute;top:-50px;left:50%;transform:translateX(-50%);width:40px;height:40px;background:var(--panel);border-radius:50%;display:flex;justify-content:center;align-items:center;color:var(--blue);font-size:18px;transition:top .2s;z-index:10;border:1px solid var(--border);box-shadow:0 4px 10px rgba(0,0,0,.5)}
-#ptr-indicator .icon-slot{font-size:18px;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
 .page.pull-active #ptr-indicator{top:15px}
-.page.pull-active #ptr-indicator .icon-slot{transform:rotate(360deg)}
-
 .ping-box{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-family:monospace}
 .ping-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
-
 .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}
 .stat-card{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
 .stat-value{font-family:'Orbitron';font-size:22px;font-weight:bold;color:var(--blue)}
 .stat-label{font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px}
-
 .log-console{background:#0a0a0a;border:1px solid var(--border);border-radius:10px;padding:12px;font-family:'Courier New',monospace;font-size:11px;max-height:200px;overflow-y:auto;color:#0f0;margin-top:15px}
 .log-line{padding:2px 0;border-bottom:1px solid #111}
 .log-time{color:#666;margin-right:8px}
 .log-error{color:var(--red)}.log-warn{color:var(--orange)}.log-info{color:var(--blue)}
-
-.resource-item { display: flex; align-items: center; justify-content: space-between; background: var(--panel2); padding: 12px 15px; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--border); }
-.resource-info h5 { font-size: 14px; margin-bottom: 3px; }
-.resource-info p { font-size: 11px; color: var(--muted); font-family: monospace; }
-.resource-status { font-size: 11px; font-weight: bold; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.05); }
-.res-status.loading { color: var(--orange); }
-.res-status.success { color: var(--green); background: rgba(76,175,80,0.1); }
-.res-status.error { color: var(--red); background: rgba(244,67,54,0.1); }
-.res-preview { background: #000; color: #0f0; font-family: monospace; font-size: 10px; padding: 8px; border-radius: 6px; margin-top: 5px; max-height: 80px; overflow: hidden; display: none; white-space: pre-wrap; }
-
+.resource-item{display:flex;align-items:center;justify-content:space-between;background:var(--panel2);padding:12px 15px;border-radius:10px;margin-bottom:10px;border:1px solid var(--border)}
+.resource-info h5{font-size:14px;margin-bottom:3px}
+.resource-info p{font-size:11px;color:var(--muted);font-family:monospace}
+.resource-status{font-size:11px;font-weight:bold;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.05)}
+.res-status.success{color:var(--green);background:rgba(76,175,80,0.1)}
+.res-status.error{color:var(--red);background:rgba(244,67,54,0.1)}
+.res-preview{background:#000;color:#0f0;font-family:monospace;font-size:10px;padding:8px;border-radius:6px;margin-top:5px;max-height:80px;overflow:hidden;display:none;white-space:pre-wrap}
 .bottom-sheet{position:fixed;bottom:-100%;left:0;right:0;background:var(--panel);border-radius:20px 20px 0 0;padding:24px 20px 30px;z-index:99999;transition:bottom .3s;max-height:80vh;overflow-y:auto;border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .bottom-sheet.show{bottom:0}
 .sheet-handle{width:40px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 20px}
 .version-badge{position:fixed;bottom:90px;right:15px;background:var(--panel);border:1px solid var(--border);padding:6px 10px;border-radius:20px;font-size:10px;font-family:monospace;color:var(--muted);z-index:50}
 .hidden{display:none!important}
-
-/* SKELETON */
 .skeleton-card{height:120px;border-radius:16px;margin-bottom:15px;background:linear-gradient(90deg,var(--panel) 25%,var(--panel2) 50%,var(--panel) 75%);background-size:200% 100%;animation:skeleton 1.5s infinite}
 @keyframes skeleton{0%{background-position:200% 0}100%{background-position:-200% 0}}
-
-/* HEATMAP */
 .heatmap-grid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;margin-top:10px}
-.heat-cell{height:24px;border-radius:3px;font-size:8px;text-align:center;line-height:24px;color:#fff}
+.heat-cell{height:20px;border-radius:3px;font-size:8px;text-align:center;line-height:20px;color:#fff}
 .heat-labels{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:8px;color:var(--muted);text-align:center;margin-top:2px}
+.mod-card{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px;transition:.2s}
+.mod-card.enabled{border-color:var(--purple);background:rgba(138,43,226,.08)}
+.preset-btn{background:var(--panel2);border:1px dashed var(--border);color:var(--muted);padding:10px;border-radius:8px;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-bottom:10px;transition:.2s}
+.preset-btn:hover{border-color:var(--purple);color:var(--purple)}
+#sessionTimer{font-family:'Orbitron';font-size:18px;color:var(--blue)}
+.leaderboard-row{display:flex;align-items:center;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:6px;gap:10px}
+.rank-badge{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Orbitron';font-weight:bold;font-size:13px;background:var(--panel);border:1px solid var(--border)}
+.rank-badge.gold{background:linear-gradient(135deg,#ffd700,#ffed4e);color:#000;border:none}
+.rank-badge.silver{background:linear-gradient(135deg,#c0c0c0,#e8e8e8);color:#000;border:none}
+.rank-badge.bronze{background:linear-gradient(135deg,#cd7f32,#e8a870);color:#000;border:none}
+#quickAction{position:fixed;bottom:100px;right:15px;width:50px;height:50px;border-radius:50%;background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(138,43,226,.5);z-index:95;display:none;align-items:center;justify-content:center;transition:.2s}
+#quickAction:active{transform:scale(.9)}
+#aimPreview{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:200px;height:200px;border:2px dashed rgba(74,124,255,.6);border-radius:50%;pointer-events:none;z-index:90;display:none}
+#aimPreview .crosshair{position:absolute;top:50%;left:50%;width:20px;height:20px;transform:translate(-50%,-50%)}
+#aimPreview .crosshair::before,#aimPreview .crosshair::after{content:"";position:absolute;background:var(--red)}
+#aimPreview .crosshair::before{width:2px;height:20px;left:50%;top:0;transform:translateX(-50%)}
+#aimPreview .crosshair::after{width:20px;height:2px;left:0;top:50%;transform:translateY(-50%)}
+#aimPreview .target{position:absolute;width:30px;height:30px;border:2px solid var(--red);border-radius:50%;transform:translate(-50%,-50%);animation:pulseTarget 1s infinite}
+@keyframes pulseTarget{0%,100%{opacity:1}50%{opacity:.3}}
+#debugConsole{position:fixed;bottom:0;left:0;right:0;background:#000;color:#0f0;font-family:'Courier New',monospace;font-size:10px;padding:10px;max-height:150px;overflow-y:auto;z-index:99998;display:none;border-top:2px solid var(--green)}
+#debugConsole.show{display:block}
 </style>
 </head>
 <body data-theme="dark">
-
-<svg width="0" height="0" style="position:absolute">
-<defs>
-<linearGradient id="gradPrimary" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4a7cff"/><stop offset="100%" stop-color="#8a2be2"/></linearGradient>
-</defs>
-</svg>
-
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gradPrimary" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4a7cff"/><stop offset="100%" stop-color="#8a2be2"/></linearGradient></defs></svg>
+<div id="topProgress"></div>
 <div id="toastContainer"></div>
-
-<div class="modal-overlay" id="modalOverlay">
-<div class="modal-box">
-<div class="modal-title" id="modalTitle">Xác nhận</div>
-<div class="modal-body" id="modalBody">Bạn có chắc chắn?</div>
-<div class="modal-actions">
-<button class="modal-btn secondary" onclick="closeModal()">Hủy</button>
-<button class="modal-btn primary" id="modalConfirmBtn">Đồng ý</button>
-</div>
-</div>
-</div>
-
-<div id="splashScreen">
-<div class="splash-logo icon-slot" id="iconSplashLogo" style="color:#fff;width:100px;height:100px"></div>
-<h1 style="font-family:Orbitron;font-size:30px;margin-top:20px;letter-spacing:5px">ASTRA</h1>
-<p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING SYSTEM v3.0</p>
-<div class="splash-version">BUILD 2025.12 • NOX ENGINE</div>
-</div>
-
-<div id="loadingScreen"><div class="spinner"></div><h2 class="loading-text" id="globalLoadingText">ĐANG KẾT NỐI SERVER...</h2></div>
-
-<div id="modLoadingScreen">
-<div class="mod-loading-box">
-<div class="mod-app-icon"><div class="icon-slot" id="iconModBolt"></div></div>
-<h2 class="mod-loading-title" id="modLoadingTitle">Đang Inject Game</h2>
-<div class="progress-text" id="progressText">0%</div>
-<div class="progress-bar-container"><div class="progress-bar" id="progressBar"></div></div>
-<p class="text-gray" style="font-size:12px">Vui lòng không tắt ứng dụng...</p>
-</div>
-</div>
+<div class="modal-overlay" id="modalOverlay"><div class="modal-box"><div class="modal-title" id="modalTitle">Xác nhận</div><div class="modal-body" id="modalBody">Bạn có chắc chắn?</div><div class="modal-actions"><button class="modal-btn secondary" onclick="closeModal()">Hủy</button><button class="modal-btn primary" id="modalConfirmBtn">Đồng ý</button></div></div></div>
+<div id="splashScreen"><div class="splash-logo icon-slot" id="iconSplashLogo" style="color:#fff;width:100px;height:100px"></div><h1 style="font-family:Orbitron;font-size:30px;margin-top:20px;letter-spacing:5px">ASTRA</h1><p style="color:#666;font-size:10px;margin-top:10px;letter-spacing:2px">INITIALIZING v3.3</p><div class="splash-version">BUILD 2025.12 • NOX ULTIMATE</div></div>
+<div id="loadingScreen"><div class="spinner"></div><h2 class="loading-text" id="globalLoadingText">ĐANG KẾT NỐI...</h2></div>
+<div id="modLoadingScreen"><div class="mod-loading-box"><div class="mod-app-icon"><div class="icon-slot" id="iconModBolt"></div></div><h2 class="mod-loading-title" id="modLoadingTitle">Đang Inject</h2><div class="progress-text" id="progressText">0%</div><div class="progress-bar-container"><div class="progress-bar" id="progressBar"></div></div><p class="text-gray" style="font-size:12px">Vui lòng không tắt...</p></div></div>
+<div id="aimPreview"><div class="crosshair"></div><div class="target" id="aimTarget"></div></div>
+<div id="debugConsole"></div>
+<button id="quickAction" onclick="quickActionTap()">⚡</button>
 
 <!-- PAGE 1: LOGIN -->
 <div id="page1" class="page active">
-<header>
-<div class="logo-text">ASTRA CLIENT</div>
-<div class="header-btns">
-<button class="btn-header" onclick="toggleTheme()"><span class="icon-slot" id="iconThemeBtn"></span></button>
-<button class="btn-header" onclick="toggleLang()"><span class="icon-slot" id="iconGlobe"></span> <span id="langLabel">VI</span></button>
-</div>
-</header>
+<header><div class="logo-text">ASTRA CLIENT</div><div class="header-btns"><button class="btn-header" onclick="toggleTheme()"><span class="icon-slot" id="iconThemeBtn"></span></button><button class="btn-header" onclick="toggleLang()"><span class="icon-slot" id="iconGlobe"></span> <span id="langLabel">VI</span></button></div></header>
 <div class="content-center">
 <div class="custom-app-icon"><div class="icon-slot" id="iconAppLogo" style="width:100%;height:100%"></div></div>
 <h1 class="main-title">ASTRA</h1>
-<p class="subtitle" data-i18n="tagline">KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.</p>
+<p class="subtitle" data-i18n="tagline">KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY.</p>
 <div class="input-section">
 <div class="input-label"><span class="square-icon"></span> <span data-i18n="keyLabel">KEY TRUY CẬP</span></div>
-<div class="key-input-group">
-<input type="password" id="keyInput" data-i18n-placeholder="inputPlaceholder" placeholder="Nhập mã truy cập..." autocomplete="off" spellcheck="false">
-<button onclick="pasteKey()" data-i18n="paste">DÁN</button>
-<button class="icon-only" onclick="toggleKeyVisibility()"><span class="icon-slot" id="iconEye"></span></button>
-</div>
+<div class="key-input-group"><input type="password" id="keyInput" data-i18n-placeholder="inputPlaceholder" placeholder="Nhập mã truy cập..." autocomplete="off"><button onclick="pasteKey()" data-i18n="paste">DÁN</button><button class="icon-only" onclick="toggleKeyVisibility()"><span class="icon-slot" id="iconEye"></span></button></div>
 <button class="btn-primary" id="loginBtn" onclick="checkKey(event)"><span class="icon-slot" id="iconUnlock"></span> <span data-i18n="unlock">MỞ KHÓA</span></button>
 <div id="keyMessage"></div>
 <div id="keyTimer" class="key-timer-box"></div>
-<p style="text-align:center;font-size:13px;color:#666;margin-top:25px" data-i18n="noKey">Chưa có key? Liên hệ admin để được cấp.</p>
+<p style="text-align:center;font-size:13px;color:#666;margin-top:25px" data-i18n="noKey">Chưa có key? Liên hệ admin.</p>
 <div style="text-align:center;margin-top:15px"><span class="ping-box"><span class="ping-dot" id="pingDot"></span> Server: <span id="pingText">--ms</span></span></div>
 </div>
 </div>
@@ -289,69 +217,43 @@ input:checked+.slider:before{transform:translateX(22px)}
 <!-- PAGE 2: HOME -->
 <div id="page2" class="page">
 <div id="ptr-indicator"><span class="icon-slot" id="iconPtrArrow"></span></div>
-<header>
-<div class="logo-text">NOX <span class="small-text">HOME</span></div>
-<div class="header-btns">
-<span class="icon-slot" id="iconServerDot" style="color:var(--green);font-size:10px;margin-right:5px"></span>
-<button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear1"></span></button>
-</div>
-</header>
+<header><div class="logo-text">NOX <span class="small-text">HOME</span></div><div class="header-btns"><span class="icon-slot" id="iconServerDot" style="color:var(--green);font-size:10px;margin-right:5px"></span><button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear1"></span></button></div></header>
 <div class="content-padded">
-<div id="skeletonHome">
-<div class="skeleton-card"></div>
-<div class="skeleton-card"></div>
-<div class="skeleton-card"></div>
-</div>
+<div id="skeletonHome"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>
 <div id="realHome" style="display:none">
 <p style="font-size:12px;color:var(--muted)">WELCOME TO</p>
 <h1 style="font-family:Orbitron;font-size:40px;margin-bottom:5px">NOX</h1>
 <p class="subtitle" style="text-align:left;margin-bottom:30px">Your control center</p>
 <div class="nox-card">
-<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px">
-<div class="icon-slot grad" id="iconShieldHome" style="width:48px;height:48px;border:1px solid var(--border);border-radius:12px;padding:10px;box-sizing:border-box;background:var(--panel2)!important"></div>
-<div>
-<h3 style="font-family:Orbitron;font-size:16px">NOX CONTROL</h3>
-<p class="text-gray" style="font-size:13px" data-i18n="chooseAction">Chọn hành động để bắt đầu</p>
+<div style="display:flex;align-items:center;gap:15px;margin-bottom:20px"><div class="icon-slot grad" id="iconShieldHome" style="width:48px;height:48px;border:1px solid var(--border);border-radius:12px;padding:10px;box-sizing:border-box;background:var(--panel2)!important"></div><div><h3 style="font-family:Orbitron;font-size:16px">NOX CONTROL</h3><p class="text-gray" style="font-size:13px" data-i18n="chooseAction">Chọn hành động</p></div></div>
+<button class="btn-ff" onclick="navTo('page3')"><div style="display:flex;align-items:center;gap:12px"><span class="icon-slot" id="iconGamepad"></span><div style="text-align:left"><span style="font-weight:bold;font-size:16px;font-family:Orbitron">FREE FIRE VN</span><br><span style="font-size:12px;opacity:.8" id="currentPlanDisplay">Gói: -</span></div></div><span class="icon-slot" id="iconArrowUpRight"></span></button>
 </div>
-</div>
-<button class="btn-ff" onclick="navTo('page3')">
-<div style="display:flex;align-items:center;gap:12px">
-<span class="icon-slot" id="iconGamepad"></span>
-<div style="text-align:left">
-<span style="font-weight:bold;font-size:16px;font-family:Orbitron">FREE FIRE VN</span><br>
-<span style="font-size:12px;opacity:.8" id="currentPlanDisplay">Gói: Đang tải...</span>
-</div>
-</div>
-<span class="icon-slot" id="iconArrowUpRight"></span>
-</button>
-</div>
-<div class="nox-card">
-<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px" data-i18n="sessionStats">THỐNG KÊ PHIÊN</h4>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px" data-i18n="sessionStats">THỐNG KÊ PHIÊN</h4>
 <div class="stats-grid">
 <div class="stat-card"><div class="stat-value" id="statSession">0d</div><div class="stat-label" data-i18n="remain">Còn lại</div></div>
-<div class="stat-card"><div class="stat-value" id="statInjects">0</div><div class="stat-label" data-i18n="injects">Lần Inject</div></div>
-<div class="stat-card"><div class="stat-value" id="statPing">--</div><div class="stat-label">Ping (ms)</div></div>
+<div class="stat-card"><div class="stat-value" id="statInjects">0</div><div class="stat-label" data-i18n="injects">Inject</div></div>
+<div class="stat-card"><div class="stat-value" id="statPing">--</div><div class="stat-label">Ping</div></div>
 <div class="stat-card"><div class="stat-value" id="statUptime">0m</div><div class="stat-label">Uptime</div></div>
-</div>
-</div>
-<div class="nox-card">
-<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">HOẠT ĐỘNG CỦA BẠN</h4>
+</div></div>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">HOẠT ĐỘNG</h4>
 <div class="stats-grid">
 <div class="stat-card"><div class="stat-value" id="statTotalInject">0</div><div class="stat-label">Tổng Inject</div></div>
 <div class="stat-card"><div class="stat-value" id="statStreak">0</div><div class="stat-label">Chuỗi ngày</div></div>
 <div class="stat-card"><div class="stat-value" id="statTopGame" style="font-size:14px">-</div><div class="stat-label">Game chính</div></div>
 <div class="stat-card"><div class="stat-value" id="statDevice" style="font-size:14px">-</div><div class="stat-label">Thiết bị</div></div>
 </div>
-<div style="margin-top:15px">
-<p style="font-size:11px;color:var(--muted);margin-bottom:6px">GIỜ CHƠI (24H)</p>
-<div class="heatmap-grid" id="heatmapGrid"></div>
-<div class="heat-labels"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+<div style="margin-top:15px"><p style="font-size:11px;color:var(--muted);margin-bottom:6px">GIỜ CHƠI (24H)</p><div class="heatmap-grid" id="heatmapGrid"></div><div class="heat-labels"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>
 </div>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">🎮 TRẬN GẦN ĐÂY</h4>
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-value" id="sessTotal">0</div><div class="stat-label">Tổng trận</div></div>
+<div class="stat-card"><div class="stat-value" id="sessWinRate">0%</div><div class="stat-label">Win rate</div></div>
+<div class="stat-card"><div class="stat-value" id="sessAvgDur">0m</div><div class="stat-label">TB</div></div>
+<div class="stat-card"><div class="stat-value" id="sessStreak">0</div><div class="stat-label">Streak</div></div>
 </div>
-<div class="status-bar">
-<span style="color:var(--green)"><span class="icon-slot" id="iconCheckCircle1"></span> NOX sẵn sàng</span>
-<span style="color:var(--green)" id="serverStatusText">ONLINE</span>
+<button class="btn-ff" style="margin-top:10px;background:linear-gradient(135deg,#ffd700,#ffed4e);color:#000" onclick="showLeaderboard()">🏆 XEM BẢNG XẾP HẠNG</button>
 </div>
+<div class="status-bar"><span style="color:var(--green)"><span class="icon-slot" id="iconCheckCircle1"></span> NOX sẵn sàng</span><span style="color:var(--green)" id="serverStatusText">ONLINE</span></div>
 <div id="sessionInfo" style="margin-top:15px;font-size:12px;color:var(--muted);text-align:center"></div>
 </div>
 </div>
@@ -365,63 +267,26 @@ input:checked+.slider:before{transform:translateX(22px)}
 
 <!-- PAGE 3: DEVICE -->
 <div id="page3" class="page">
-<header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft1"></span> <span data-i18n="back">QUAY LẠI</span></button>
-<div class="logo-text" data-i18n="device">THIẾT BỊ</div>
-<div style="width:90px"></div>
-</header>
+<header><button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft1"></span> <span data-i18n="back">QUAY LẠI</span></button><div class="logo-text" data-i18n="device">THIẾT BỊ</div><div style="width:90px"></div></header>
 <div class="content-padded">
-<input type="text" class="form-input" id="deviceNameInput" data-i18n-placeholder="deviceNamePlaceholder" placeholder="Đặt tên cho thiết bị của bạn" maxlength="32">
-<input type="text" class="form-input" id="iccidInput" data-i18n-placeholder="iccidPlaceholder" placeholder="Nhập ICCID (VD: 8984...)" maxlength="22" inputmode="numeric">
-<input type="text" class="form-input" id="meidInput" data-i18n-placeholder="meidPlaceholder" placeholder="Nhập MEID thiết bị" maxlength="14" inputmode="text">
-<div class="udid-box">
-<h4 data-i18n="deviceInfo">THÔNG TIN THIẾT BỊ DI ĐỘNG</h4>
-<div class="divider"></div>
-<div style="display:flex;justify-content:space-between;align-items:center;color:var(--blue);cursor:pointer;font-weight:500" onclick="openSheet()">
-<span data-i18n="howToGet">Hướng dẫn lấy thông tin</span>
-<span class="icon-slot" id="iconChevronRight1"></span>
-</div>
-</div>
+<input type="text" class="form-input" id="deviceNameInput" data-i18n-placeholder="deviceNamePlaceholder" placeholder="Tên thiết bị" maxlength="32">
+<input type="text" class="form-input" id="iccidInput" data-i18n-placeholder="iccidPlaceholder" placeholder="Nhập ICCID" maxlength="22" inputmode="numeric">
+<input type="text" class="form-input" id="meidInput" data-i18n-placeholder="meidPlaceholder" placeholder="Nhập MEID" maxlength="14">
+<div class="udid-box"><h4 data-i18n="deviceInfo">THÔNG TIN THIẾT BỊ</h4><div class="divider"></div><div style="display:flex;justify-content:space-between;align-items:center;color:var(--blue);cursor:pointer;font-weight:500" onclick="openSheet()"><span data-i18n="howToGet">Hướng dẫn</span><span class="icon-slot" id="iconChevronRight1"></span></div></div>
 <div id="deviceMessage"></div>
-<button class="btn-primary" style="margin-top:30px" onclick="confirmDevice(event)"><span data-i18n="confirmDevice">XÁC NHẬN THIẾT BỊ</span></button>
+<button class="btn-primary" style="margin-top:30px" onclick="confirmDevice(event)"><span data-i18n="confirmDevice">XÁC NHẬN</span></button>
 <button class="btn-primary" id="changeDeviceBtn" style="margin-top:10px;background:var(--orange);display:none" onclick="changeDevice()"><span data-i18n="changeDevice">ĐỔI THIẾT BỊ</span></button>
 </div>
 </div>
 
 <!-- PAGE 4: PATCH -->
 <div id="page4" class="page">
-<header>
-<div class="logo-text">NOX <span class="small-text">PATCH</span></div>
-<button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear2"></span></button>
-</header>
+<header><div class="logo-text">NOX <span class="small-text">PATCH</span></div><button class="btn-header" onclick="navTo('page6')"><span class="icon-slot" id="iconGear2"></span></button></header>
 <div class="content-padded">
 <div class="title-icon"><span class="icon-slot grad" id="iconMicrochip"></span> PATCH CONTROL // AI</div>
 <p class="text-gray" style="font-size:12px;margin-bottom:25px;letter-spacing:1px">SYS.ONLINE :: SELECT MODULE</p>
 <h3 style="margin-bottom:15px;font-family:Orbitron;font-size:14px;color:#aaa" data-i18n="selectGame">CHỌN GAME</h3>
-
-<div class="game-item" onclick="selectGame('FREE FIRE VN','com.garena.game.kgvn')">
-<div class="game-icon-placeholder game-icon-ff">
-<svg viewBox="0 0 24 24"><path d="M17.5 9.5c-1.3-3.4-3.8-5.6-5.5-7.3-.4-.4-1-.2-1.2.3-.8 2.1-1.5 4.1-3.2 5.6C6.1 9.4 4 12.5 4 16c0 4.4 3.6 8 8 8s8-3.6 8-8c0-2.4-1-4.4-2.5-6.5zM12 21c-2.8 0-5-2.2-5-5 0-2.2 1.2-4.1 3-5.2.4-.3.8-.1 1 .3.3.6.7 1.2 1.3 1.7.3.2.6.2.9 0 .6-.4 1-.9 1.2-1.5.2-.4.6-.5 1-.3 1.6 1.2 2.6 3 2.6 5 0 2.8-2.2 5-5 5z"/></svg>
-</div>
-<div class="game-info"><h3>FREE FIRE VN</h3><p class="text-gray" style="font-family:monospace">com.garena.game.kgvn</p></div>
-<span class="icon-slot arrow" id="iconAngleRight1"></span>
-</div>
-
-<div class="game-item" onclick="selectGame('LIÊN QUÂN','com.garena.game.lienquan')">
-<div class="game-icon-placeholder game-icon-lq">
-<svg viewBox="0 0 24 24"><path d="M12 2L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-3zm0 17.5c-3.86-1.12-7-5.35-7-9.5V6.3l7-2.33 7 2.33V10c0 4.15-3.14 8.38-7 9.5z"/><path d="M11 8h2v5h-2zm0 6h2v2h-2z"/></svg>
-</div>
-<div class="game-info"><h3>LIÊN QUÂN</h3><p class="text-gray" style="font-family:monospace">com.garena.game.lienquan</p></div>
-<span class="icon-slot arrow" id="iconAngleRight2"></span>
-</div>
-
-<div class="game-item" onclick="selectGame('PUBG MOBILE','com.tencent.ig')">
-<div class="game-icon-placeholder game-icon-pubg">
-<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-12c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/><path d="M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3z"/></svg>
-</div>
-<div class="game-info"><h3>PUBG MOBILE</h3><p class="text-gray" style="font-family:monospace">com.tencent.ig</p></div>
-<span class="icon-slot arrow" id="iconAngleRight3"></span>
-</div>
+<div id="gameList"></div>
 </div>
 <div class="bottom-nav">
 <div class="nav-item" onclick="navTo('page2')"><span class="icon-slot" id="iconNavHome2"></span> <span data-i18n="home">HOME</span></div>
@@ -433,70 +298,52 @@ input:checked+.slider:before{transform:translateX(22px)}
 
 <!-- PAGE 5: INJECT -->
 <div id="page5" class="page">
-<header>
-<button class="btn-header" onclick="navTo('page4')"><span class="icon-slot" id="iconArrowLeft2"></span> <span data-i18n="back">TRỞ LẠI</span></button>
-<div class="logo-text">INJECT</div>
-<div style="width:90px"></div>
-</header>
+<header><button class="btn-header" onclick="navTo('page4')"><span class="icon-slot" id="iconArrowLeft2"></span> <span data-i18n="back">TRỞ LẠI</span></button><div class="logo-text">INJECT</div><div style="width:90px"></div></header>
 <div class="content-padded">
 <div class="nox-card" style="border-color:#333">
 <h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconGamepad2"></span> GAME ĐÃ CHỌN</h4>
 <div style="display:flex;align-items:center;gap:15px;margin-bottom:15px">
-<div class="game-icon-inject" id="dynamicGameIcon">
-<svg viewBox="0 0 24 24"><path d="M17.5 9.5c-1.3-3.4-3.8-5.6-5.5-7.3-.4-.4-1-.2-1.2.3-.8 2.1-1.5 4.1-3.2 5.6C6.1 9.4 4 12.5 4 16c0 4.4 3.6 8 8 8s8-3.6 8-8c0-2.4-1-4.4-2.5-6.5zM12 21c-2.8 0-5-2.2-5-5 0-2.2 1.2-4.1 3-5.2.4-.3.8-.1 1 .3.3.6.7 1.2 1.3 1.7.3.2.6.2.9 0 .6-.4 1-.9 1.2-1.5.2-.4.6-.5 1-.3 1.6 1.2 2.6 3 2.6 5 0 2.8-2.2 5-5 5z"/></svg>
-</div>
-<div>
-<h3 style="font-family:Orbitron;font-size:18px" id="detailGameName">FREE FIRE VN</h3>
-<p class="text-gray" style="font-family:monospace;font-size:12px" id="detailGamePackage">com.garena.game.kgvn</p>
-</div>
+<div class="game-icon-placeholder" id="dynamicGameIcon" style="width:70px;height:70px;border-radius:18px;background:linear-gradient(135deg,#ff416c,#ff4b2b);box-shadow:0 0 20px rgba(255,65,108,0.5);border:1px solid rgba(255,255,255,0.2)"><span style="font-size:38px" id="dynamicGameEmoji">🔥</span></div>
+<div><h3 style="font-family:Orbitron;font-size:18px" id="detailGameName">FREE FIRE VN</h3><p class="text-gray" style="font-family:monospace;font-size:12px" id="detailGamePackage">com.garena.game.kgvn</p></div>
 <div class="injected-badge" id="injectedBadge"><span class="icon-slot" id="iconDot"></span> ĐÃ TIÊM</div>
 </div>
 <div class="sync-box">
 <p style="color:var(--green);font-weight:bold;font-size:14px;margin-bottom:8px"><span class="icon-slot" id="iconCheckCircle2"></span> ĐÃ ĐỒNG BỘ VÀO MÁY</p>
 <p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconClock"></span> <span id="syncTime">--:--:--</span></p>
 <p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconShieldSync"></span> Anti-Ban: <span id="antiBanStatus">OFF</span></p>
-<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconMobile"></span> iPhone • ICCID: <span id="displayIccid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
-<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconBarcode"></span> MEID: <span id="displayMeid" style="color:var(--purple);font-family:monospace">Chưa nhập</span></p>
-<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconTag"></span> Thiết bị: <span id="displayDeviceName">Chưa đặt tên</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconMobile"></span> ICCID: <span id="displayIccid" style="color:var(--purple);font-family:monospace">-</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconBarcode"></span> MEID: <span id="displayMeid" style="color:var(--purple);font-family:monospace">-</span></p>
+<p class="text-gray" style="font-size:12px;margin:4px 0"><span class="icon-slot" id="iconTag"></span> Thiết bị: <span id="displayDeviceName">-</span></p>
 </div>
-<button class="btn-primary" id="openGameBtn" onclick="launchGame()" style="background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;margin-top:20px;clip-path:none;border-radius:12px;font-size:16px">
-<span class="icon-slot" id="iconGamepad3"></span> MỞ GAME NGAY
-</button>
+<div class="nox-card" style="display:flex;justify-content:space-between;align-items:center;padding:12px 15px;margin-top:15px;margin-bottom:0">
+<div><h4 style="font-size:12px;color:var(--muted)">⏱ THỜI GIAN CHƠI</h4></div>
+<div id="sessionTimer">00:00:00</div>
+</div>
+<button class="btn-primary" id="openGameBtn" onclick="launchGame()" style="background:linear-gradient(135deg,#8a2be2,#4a7cff);color:#fff;margin-top:20px;clip-path:none;border-radius:12px;font-size:16px"><span class="icon-slot" id="iconGamepad3"></span> MỞ GAME NGAY</button>
 </div>
 
 <div class="nox-card">
-<h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconShieldH4"></span> BẢO VỆ TÀI KHOẢN & MOD</h4>
+<h4 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconShieldH4"></span> BẢO VỆ & MOD</h4>
 <div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
-<div>
-<h4 style="font-size:15px;font-weight:600">Kích Hoạt Menu Derata</h4>
-<p class="text-gray" style="font-size:13px;margin-top:4px">Sẵn sàng kích hoạt</p>
-</div>
+<div><h4 style="font-size:15px;font-weight:600">Kích Hoạt Menu Derata</h4><p class="text-gray" style="font-size:13px;margin-top:4px">Sẵn sàng kích hoạt</p></div>
 <label class="switch"><input type="checkbox" id="derataToggle" onchange="toggleInject()"><span class="slider"></span></label>
 </div>
-
 <div id="injectArea">
 <div style="background:var(--panel2);padding:15px;border-radius:10px;margin-bottom:15px;border:1px solid var(--border)">
-<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconMobile2"></span> Thiết bị: <span id="panelDeviceName">iPhone (iOS)</span></p>
-<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconSimCard"></span> ICCID: <span id="panelIccid" style="color:var(--text);font-family:monospace">Đang tải...</span></p>
-<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconBarcode2"></span> MEID: <span id="panelMeid" style="color:var(--text);font-family:monospace">Đang tải...</span></p>
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconMobile2"></span> Thiết bị: <span id="panelDeviceName">-</span></p>
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconSimCard"></span> ICCID: <span id="panelIccid" style="color:var(--text);font-family:monospace">-</span></p>
+<p style="font-size:13px;color:#ccc;margin-bottom:8px"><span class="icon-slot" id="iconBarcode2"></span> MEID: <span id="panelMeid" style="color:var(--text);font-family:monospace">-</span></p>
 <p style="font-size:13px;color:#ccc"><span class="icon-slot" id="iconMicrochip2"></span> Trạng thái: <span style="color:var(--green)">Sẵn sàng</span></p>
 </div>
-
-<div class="mod-selector" id="modSelector">
-  <div style="color:var(--muted);font-size:13px;text-align:center;">Đang tải danh sách mod...</div>
+<div style="margin-bottom:15px">
+<button class="preset-btn" onclick="showPresetSheet()">📁 <span>Presets</span></button>
+<button class="preset-btn" onclick="syncConfig()">☁️ <span>Sync config lên server</span></button>
+<div class="mod-selector" id="modSelector"><div style="color:var(--muted);font-size:13px;text-align:center;">Đang tải mod...</div></div>
 </div>
-
 <button id="injectBtn" onclick="startModLoading('Đang Inject Game')"><span class="icon-slot" id="iconBolt1"></span> INJECTION</button>
 </div>
-
 <div class="divider" style="margin:20px 0"></div>
-<div class="toggle-row">
-<div>
-<h4 style="font-size:15px;font-weight:600">Kích hoạt Anti-Ban</h4>
-<p class="text-gray" style="font-size:13px;margin-top:4px">Chọn file kích hoạt</p>
-</div>
-<label class="switch"><input type="checkbox" id="antiBanToggle" onchange="openFilePicker()"><span class="slider"></span></label>
-</div>
+<div class="toggle-row"><div><h4 style="font-size:15px;font-weight:600">Kích hoạt Anti-Ban</h4><p class="text-gray" style="font-size:13px;margin-top:4px">Chọn file</p></div><label class="switch"><input type="checkbox" id="antiBanToggle" onchange="openFilePicker()"><span class="slider"></span></label></div>
 <input type="file" id="antiBanFile" style="display:none" accept="*/*" onchange="handleAntiBanFile(event)">
 </div>
 </div>
@@ -504,65 +351,37 @@ input:checked+.slider:before{transform:translateX(22px)}
 
 <!-- PAGE 6: SETTINGS -->
 <div id="page6" class="page">
-<header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft3"></span> <span data-i18n="home">TRANG CHỦ</span></button>
-<div class="logo-text" data-i18n="settings">CÀI ĐẶT</div>
-<div style="width:90px"></div>
-</header>
+<header><button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft3"></span> <span data-i18n="home">TRANG CHỦ</span></button><div class="logo-text" data-i18n="settings">CÀI ĐẶT</div><div style="width:90px"></div></header>
 <div class="content-padded">
-<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileUp"></span> <span data-i18n="fileUpload">CHỌN TỆP TỪ THIẾT BỊ</span></h3>
+<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileUp"></span> <span data-i18n="fileUpload">CHỌN TỆP</span></h3>
 <div class="file-upload-area" onclick="document.getElementById('fileInput').click()" style="border:2px dashed var(--border);border-radius:16px;padding:40px 20px;text-align:center;background:var(--panel);cursor:pointer">
 <div class="icon-slot grad" id="iconCloudUpload" style="font-size:44px;margin:0 auto 15px;width:44px;height:44px"></div>
-<p style="font-size:16px;font-weight:500" data-i18n="fileClick">Nhấn để chọn file cấu hình</p>
-<p class="text-gray" style="font-size:12px;margin-top:5px" data-i18n="fileSupport">Hỗ trợ mọi định dạng file</p>
+<p style="font-size:16px;font-weight:500" data-i18n="fileClick">Chọn file cấu hình</p>
+<p class="text-gray" style="font-size:12px;margin-top:5px" data-i18n="fileSupport">Mọi định dạng</p>
 <input type="file" id="fileInput" style="display:none" accept="*/*" onchange="handleFileSelect(event)">
 </div>
 <div id="selectedFileBox" style="border:1px solid var(--purple);border-radius:12px;padding:15px;background:rgba(138,43,226,.05);display:none;margin-bottom:20px;margin-top:20px">
-<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:15px">
-<div>
-<h3 id="fileNameDisplay" style="font-family:Orbitron;font-size:16px;color:var(--text)">Tên_File</h3>
-<p style="color:var(--purple);font-size:12px;margin-top:5px"><span class="icon-slot" id="iconDot2"></span> Local • Đã đồng bộ</p>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:15px"><div><h3 id="fileNameDisplay" style="font-family:Orbitron;font-size:16px">Tên_File</h3><p style="color:var(--purple);font-size:12px;margin-top:5px"><span class="icon-slot" id="iconDot2"></span> Local</p></div><span class="icon-slot" id="iconFileCode" style="color:var(--purple);font-size:26px"></span></div>
+<button onclick="clearFile()" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:12px;border-radius:8px;font-family:Orbitron;font-size:14px;cursor:pointer">HỦY</button>
 </div>
-<span class="icon-slot" id="iconFileCode" style="color:var(--purple);font-size:26px"></span>
-</div>
-<button onclick="clearFile()" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:12px;border-radius:8px;font-family:Orbitron;font-size:14px;cursor:pointer">HỦY BỎ</button>
-</div>
-<button id="btnSync" onclick="startModLoading('Đang đồng bộ File')" style="width:100%;background:var(--blue);color:#fff;border:none;padding:18px;border-radius:12px;font-family:Orbitron;font-size:16px;font-weight:bold;cursor:pointer;display:none;margin-top:10px">CHẠY & ĐỒNG BỘ VÀO THIẾT BỊ</button>
+<button id="btnSync" onclick="startModLoading('Đang đồng bộ File')" style="width:100%;background:var(--blue);color:#fff;border:none;padding:18px;border-radius:12px;font-family:Orbitron;font-size:16px;font-weight:bold;cursor:pointer;display:none;margin-top:10px">ĐỒNG BỘ</button>
 
 <div class="divider" style="margin:30px 0"></div>
-
-<h3 style="color:var(--blue);margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconServerDot2"></span> SYSTEM RESOURCES</h3>
-<div class="resource-item">
-    <div class="resource-info"><h5>Backend API</h5><p>Trạng thái Server</p></div>
-    <span class="resource-status loading" id="status-keys">LOADING...</span>
-</div>
+<h3 style="color:var(--blue);margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconServerDot2"></span> SYSTEM</h3>
+<div class="resource-item"><div class="resource-info"><h5>Backend API</h5><p>Server status</p></div><span class="resource-status" id="status-keys">LOADING...</span></div>
 <div class="res-preview" id="preview-keys"></div>
-<div class="resource-item">
-    <div class="resource-info"><h5>Package Info</h5><p>Phiên bản</p></div>
-    <span class="resource-status loading" id="status-package">LOADING...</span>
-</div>
+<div class="resource-item"><div class="resource-info"><h5>Package Info</h5><p>Version</p></div><span class="resource-status" id="status-package">LOADING...</span></div>
 <div class="res-preview" id="preview-package"></div>
-<div class="resource-item">
-    <div class="resource-info"><h5>Uptime</h5><p>Thời gian hoạt động</p></div>
-    <span class="resource-status loading" id="status-server">LOADING...</span>
-</div>
+<div class="resource-item"><div class="resource-info"><h5>Uptime</h5><p>Time</p></div><span class="resource-status" id="status-server">LOADING...</span></div>
 <div class="res-preview" id="preview-server"></div>
 
 <div class="divider" style="margin:30px 0"></div>
-<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconSliders"></span> TÙY CHỌN KHÁC</h3>
+<h3 style="color:var(--purple);margin-bottom:20px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconSliders"></span> TÙY CHỌN</h3>
 <div class="nox-card">
-<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
-<div><h4 style="font-size:14px">Âm thanh</h4><p class="text-gray" style="font-size:12px">Hiệu ứng âm thanh UI</p></div>
-<label class="switch"><input type="checkbox" id="soundToggle" checked onchange="toggleSound(this.checked)"><span class="slider"></span></label>
-</div>
-<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)">
-<div><h4 style="font-size:14px">Rung</h4><p class="text-gray" style="font-size:12px">Haptic feedback</p></div>
-<label class="switch"><input type="checkbox" id="hapticToggle" checked><span class="slider"></span></label>
-</div>
-<div class="toggle-row">
-<div><h4 style="font-size:14px">Giao diện sáng</h4><p class="text-gray" style="font-size:12px">Chuyển Dark/Light</p></div>
-<label class="switch"><input type="checkbox" id="themeToggle" onchange="toggleTheme()"><span class="slider"></span></label>
-</div>
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)"><div><h4 style="font-size:14px">Âm thanh</h4><p class="text-gray" style="font-size:12px">Sound UI</p></div><label class="switch"><input type="checkbox" id="soundToggle" checked onchange="toggleSound(this.checked)"><span class="slider"></span></label></div>
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)"><div><h4 style="font-size:14px">Rung</h4><p class="text-gray" style="font-size:12px">Haptic</p></div><label class="switch"><input type="checkbox" id="hapticToggle" checked><span class="slider"></span></label></div>
+<div class="toggle-row" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--border)"><div><h4 style="font-size:14px">Giao diện sáng</h4><p class="text-gray" style="font-size:12px">Light</p></div><label class="switch"><input type="checkbox" id="themeToggle" onchange="toggleTheme()"><span class="slider"></span></label></div>
+<div class="toggle-row"><div><h4 style="font-size:14px">Không làm phiền</h4><p class="text-gray" style="font-size:12px">DND mode</p></div><label class="switch"><input type="checkbox" id="dndToggle" onchange="toggleDND(this.checked)"><span class="slider"></span></label></div>
 </div>
 
 <div style="display:flex;gap:10px;margin-top:20px">
@@ -570,40 +389,53 @@ input:checked+.slider:before{transform:translateX(22px)}
 <button class="btn-primary" style="background:var(--blue);color:#fff;clip-path:none;border-radius:10px;font-size:14px;padding:14px" onclick="importSettings()">📥 IMPORT</button>
 </div>
 <input type="file" id="importFile" style="display:none" accept="application/json" onchange="handleImport(event)">
-
+<button class="btn-primary" style="background:var(--blue);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="copyMyKey()">📋 COPY KEY</button>
+<button class="btn-primary" style="background:var(--green);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="changeKey()">🔄 ĐỔI KEY</button>
 <button class="btn-primary" style="background:var(--purple);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="showKeyQR()">📱 MÃ QR KEY</button>
-
-<button class="btn-primary" style="background:var(--red);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="logout()">
-<span class="icon-slot" id="iconLogout"></span> ĐĂNG XUẤT
-</button>
+<button class="btn-primary" style="background:var(--orange);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="showKeyInfo()">🔍 CHI TIẾT THIẾT BỊ</button>
+<button class="btn-primary" style="background:var(--red);color:#fff;margin-top:10px;clip-path:none;border-radius:10px" onclick="logout()"><span class="icon-slot" id="iconLogout"></span> ĐĂNG XUẤT</button>
 </div>
 </div>
 
 <!-- PAGE 7: LOG -->
 <div id="page7" class="page">
-<header>
-<button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft4"></span> <span data-i18n="back">QUAY LẠI</span></button>
-<div class="logo-text" data-i18n="log">NHẬT KÝ</div>
-<button class="btn-header" onclick="exportLog()"><span class="icon-slot" id="iconDownload"></span></button>
-</header>
+<header><button class="btn-header" onclick="navTo('page2')"><span class="icon-slot" id="iconArrowLeft4"></span> <span data-i18n="back">QUAY LẠI</span></button><div class="logo-text" data-i18n="log">NHẬT KÝ</div><button class="btn-header" onclick="exportLog()"><span class="icon-slot" id="iconDownload"></span></button></header>
 <div class="content-padded">
-<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileLines"></span> HOẠT ĐỘNG GẦN ĐÂY</h3>
-<div class="log-console" id="logConsole"><div class="log-line"><span class="log-time">--:--</span> Chưa có hoạt động</div></div>
+<h3 style="margin-bottom:15px;font-family:Orbitron;font-size:15px;display:flex;align-items:center;gap:8px"><span class="icon-slot" id="iconFileLines"></span> HOẠT ĐỘNG</h3>
+<div class="log-console" id="logConsole"><div class="log-line"><span class="log-time">--:--</span> Chưa có</div></div>
 </div>
 </div>
 
-<div class="bottom-sheet" id="bottomSheet">
-<div class="sheet-handle"></div>
-<h3 style="font-family:Orbitron;margin-bottom:15px">HƯỚNG DẪN</h3>
-<div style="color:var(--muted);font-size:14px;line-height:1.8">
-<p><b style="color:var(--blue)">ICCID:</b> Số in trên SIM (18-22 chữ số)</p>
-<p style="margin-top:10px"><b style="color:var(--blue)">MEID:</b> Mã định danh thiết bị (14 ký tự hex)</p>
-<p style="margin-top:10px"><b style="color:var(--orange)">Cách lấy:</b> Cài đặt → Giới thiệu → Thông tin pháp lý → Số SIM/IMEI</p>
+<!-- PAGE 8: ADMIN PANEL -->
+<div id="page8" class="page">
+<header><button class="btn-header" onclick="navTo('page2')">← QUAY LẠI</button><div class="logo-text">ADMIN</div><button class="btn-header" onclick="adminRefresh()">🔄</button></header>
+<div class="content-padded">
+<h3 style="color:var(--red);margin-bottom:15px;font-family:Orbitron;font-size:15px">⚙️ QUẢN TRỊ</h3>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;margin-bottom:10px">📊 THỐNG KÊ</h4>
+<div class="stats-grid" id="adminStats">
+<div class="stat-card"><div class="stat-value" id="aTotal">-</div><div class="stat-label">Tổng Key</div></div>
+<div class="stat-card"><div class="stat-value" id="aActive" style="color:var(--green)">-</div><div class="stat-label">Active</div></div>
+<div class="stat-card"><div class="stat-value" id="aBound" style="color:var(--blue)">-</div><div class="stat-label">Bound</div></div>
+<div class="stat-card"><div class="stat-value" id="aHardLock" style="color:var(--orange)">-</div><div class="stat-label">HardLock</div></div>
+</div></div>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;margin-bottom:10px">🔑 TẠO KEY</h4>
+<input type="number" class="form-input" id="genCount" placeholder="Số lượng" value="10" min="1" max="500">
+<select class="form-input" id="genPlan" style="text-align:left"><option value="VIP">VIP</option><option value="PRO">PRO</option><option value="FREE">FREE</option></select>
+<input type="number" class="form-input" id="genDays" placeholder="Số ngày" value="30" min="1">
+<div class="toggle-row" style="margin-bottom:15px"><div><h4 style="font-size:14px">Khóa cứng</h4><p class="text-gray" style="font-size:11px">HardLock</p></div><label class="switch"><input type="checkbox" id="genHardLock" checked><span class="slider"></span></label></div>
+<button class="btn-primary" style="background:var(--green);color:#fff;clip-path:none;border-radius:10px" onclick="adminGenKeys()">🚀 TẠO KEY</button>
+<div id="genResult" style="margin-top:15px;background:#000;padding:10px;border-radius:8px;font-family:monospace;font-size:11px;color:#0f0;max-height:200px;overflow-y:auto;display:none"></div>
 </div>
-<button class="modal-btn primary" style="margin-top:20px;width:100%" onclick="closeSheet()">Đã hiểu</button>
+<div class="nox-card"><h4 style="font-family:Orbitron;font-size:13px;margin-bottom:10px">📋 DANH SÁCH</h4>
+<select class="form-input" id="listFilter" onchange="adminListKeys()" style="text-align:left"><option value="">Tất cả</option><option value="active">Active</option><option value="bound">Bound</option><option value="unbound">Chưa bind</option><option value="hardlock">HardLock</option><option value="expired">Hết hạn</option></select>
+<div id="adminKeyList" style="margin-top:15px;max-height:400px;overflow-y:auto"></div>
+</div>
+</div>
 </div>
 
-<div class="version-badge">v3.0.0</div>
+<div class="bottom-sheet" id="bottomSheet"><div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">HƯỚNG DẪN</h3><div style="color:var(--muted);font-size:14px;line-height:1.8"><p><b style="color:var(--blue)">ICCID:</b> Số in trên SIM (18-22 số)</p><p style="margin-top:10px"><b style="color:var(--blue)">MEID:</b> 14 ký tự hex</p><p style="margin-top:10px"><b style="color:var(--orange)">Cách lấy:</b> Cài đặt → Giới thiệu → Số SIM/IMEI</p></div><button class="modal-btn primary" style="margin-top:20px;width:100%" onclick="closeSheet()">Đã hiểu</button></div>
+
+<div class="version-badge">v3.3.0</div>
 
 <script>
 const SERVER_URL = 'https://astra-sever.onrender.com';
@@ -636,9 +468,6 @@ iconArrowLeft1:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><
 iconArrowLeft2:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
 iconArrowLeft3:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
 iconArrowLeft4:'<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
-iconAngleRight1:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
-iconAngleRight2:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
-iconAngleRight3:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
 iconChevronRight1:'<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
 iconPtrArrow:'<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
 iconDot:'<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="6"/></svg>',
@@ -670,89 +499,39 @@ iconToastError:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x
 iconToastWarn:'<svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
 iconToastInfo:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
 };
-
 function applyIcons(){Object.keys(ICONS).forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=ICONS[id]})}
 
-/* ==================== I18N ==================== */
 const I18N = {
-  vi: {
-    tagline: 'KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY CỦA BẠN.',
-    keyLabel: 'KEY TRUY CẬP', inputPlaceholder: 'Nhập mã truy cập...',
-    paste: 'DÁN', unlock: 'MỞ KHÓA',
-    noKey: 'Chưa có key? Liên hệ admin để được cấp.',
-    home: 'HOME', patch: 'PATCH', log: 'LOG', info: 'INFO',
-    back: 'QUAY LẠI', device: 'THIẾT BỊ', settings: 'CÀI ĐẶT',
-    chooseAction: 'Chọn hành động để bắt đầu',
-    sessionStats: 'THỐNG KÊ PHIÊN', remain: 'Còn lại', injects: 'Lần Inject',
-    deviceNamePlaceholder: 'Đặt tên cho thiết bị của bạn',
-    iccidPlaceholder: 'Nhập ICCID (VD: 8984...)',
-    meidPlaceholder: 'Nhập MEID thiết bị',
-    deviceInfo: 'THÔNG TIN THIẾT BỊ DI ĐỘNG',
-    howToGet: 'Hướng dẫn lấy thông tin',
-    confirmDevice: 'XÁC NHẬN THIẾT BỊ', changeDevice: 'ĐỔI THIẾT BỊ',
-    selectGame: 'CHỌN GAME',
-    fileUpload: 'CHỌN TỆP TỪ THIẾT BỊ',
-    fileClick: 'Nhấn để chọn file cấu hình',
-    fileSupport: 'Hỗ trợ mọi định dạng file'
-  },
-  en: {
-    tagline: 'NO ACCOUNT. NO PASSWORD. JUST YOUR KEY.',
-    keyLabel: 'ACCESS KEY', inputPlaceholder: 'Enter access code...',
-    paste: 'PASTE', unlock: 'UNLOCK',
-    noKey: "Don't have a key? Contact admin.",
-    home: 'HOME', patch: 'PATCH', log: 'LOG', info: 'INFO',
-    back: 'BACK', device: 'DEVICE', settings: 'SETTINGS',
-    chooseAction: 'Choose an action to start',
-    sessionStats: 'SESSION STATS', remain: 'Remaining', injects: 'Injections',
-    deviceNamePlaceholder: 'Name your device',
-    iccidPlaceholder: 'Enter ICCID (e.g: 8984...)',
-    meidPlaceholder: 'Enter device MEID',
-    deviceInfo: 'DEVICE INFORMATION',
-    howToGet: 'How to get info',
-    confirmDevice: 'CONFIRM DEVICE', changeDevice: 'CHANGE DEVICE',
-    selectGame: 'SELECT GAME',
-    fileUpload: 'SELECT FILE FROM DEVICE',
-    fileClick: 'Tap to select config file',
-    fileSupport: 'All formats supported'
-  }
+  vi: { tagline:'KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY.', keyLabel:'KEY TRUY CẬP', inputPlaceholder:'Nhập mã...', paste:'DÁN', unlock:'MỞ KHÓA', noKey:'Chưa có key? Liên hệ admin.', home:'HOME', patch:'PATCH', log:'LOG', info:'INFO', back:'QUAY LẠI', device:'THIẾT BỊ', settings:'CÀI ĐẶT', chooseAction:'Chọn hành động', sessionStats:'THỐNG KÊ', remain:'Còn lại', injects:'Inject', deviceNamePlaceholder:'Tên thiết bị', iccidPlaceholder:'Nhập ICCID', meidPlaceholder:'Nhập MEID', deviceInfo:'THÔNG TIN', howToGet:'Hướng dẫn', confirmDevice:'XÁC NHẬN', changeDevice:'ĐỔI THIẾT BỊ', selectGame:'CHỌN GAME', fileUpload:'CHỌN TỆP', fileClick:'Chọn file', fileSupport:'Mọi định dạng' },
+  en: { tagline:'NO ACCOUNT. NO PASSWORD. JUST KEY.', keyLabel:'ACCESS KEY', inputPlaceholder:'Enter code...', paste:'PASTE', unlock:'UNLOCK', noKey:"No key? Contact admin.", home:'HOME', patch:'PATCH', log:'LOG', info:'INFO', back:'BACK', device:'DEVICE', settings:'SETTINGS', chooseAction:'Choose action', sessionStats:'STATS', remain:'Remain', injects:'Injects', deviceNamePlaceholder:'Device name', iccidPlaceholder:'Enter ICCID', meidPlaceholder:'Enter MEID', deviceInfo:'INFO', howToGet:'Guide', confirmDevice:'CONFIRM', changeDevice:'CHANGE DEVICE', selectGame:'SELECT GAME', fileUpload:'SELECT FILE', fileClick:'Select file', fileSupport:'All formats' }
 };
 let currentLang = 'vi';
 function setLang(lang) {
-  currentLang = lang;
-  Storage.set('astra_lang', lang);
-  document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach(el => {
-    const key = el.getAttribute('data-i18n');
-    if (I18N[lang]?.[key]) el.innerText = I18N[lang][key];
-  });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-    const key = el.getAttribute('data-i18n-placeholder');
-    if (I18N[lang]?.[key]) el.placeholder = I18N[lang][key];
-  });
+  currentLang = lang; Storage.set('astra_lang', lang); document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => { const k = el.getAttribute('data-i18n'); if (I18N[lang]?.[k]) el.innerText = I18N[lang][k]; });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { const k = el.getAttribute('data-i18n-placeholder'); if (I18N[lang]?.[k]) el.placeholder = I18N[lang][k]; });
   const lb = $('langLabel'); if (lb) lb.innerText = lang.toUpperCase();
 }
-function toggleLang() {
-  setLang(currentLang === 'vi' ? 'en' : 'vi');
-  playSound('click'); haptic(HAPTIC.tap);
-}
+function toggleLang() { setLang(currentLang === 'vi' ? 'en' : 'vi'); playSound('click'); haptic(HAPTIC.tap); }
 
-/* ==================== STATE ==================== */
 const AppState = {
   MAX_RETRY: 3, keyExpire: null, userPlan: 'FREE',
   currentIccid: '', currentMeid: '', currentDeviceName: '',
   currentGameName: 'FREE FIRE VN', currentGamePackage: 'com.garena.game.kgvn',
   deviceId: '', sessionStart: Date.now(), injectCount: 0,
   soundEnabled: true, hapticEnabled: true, theme: 'dark',
-  keyCheckAttempts: [], version: '3.0.0', serverOnline: false, isBound: false
+  keyCheckAttempts: [], version: '3.3.0', serverOnline: false, isBound: false,
+  lastPayload: null, lastSid: null, dnd: false, currentSessionId: null
 };
 const K = {
   key:'astra_key', keyExpire:'astra_key_expire', plan:'astra_plan', iccid:'astra_iccid', meid:'astra_meid',
   deviceId:'astra_device_id', deviceName:'astra_device_name', injectCount:'astra_inject_count',
   injectLog:'astra_inject_log', sound:'astra_sound', haptic:'astra_haptic', theme:'astra_theme', log:'astra_log',
-  lang:'astra_lang'
+  lang:'astra_lang', modConfig:'astra_mod_config', presets:'astra_presets',
+  sessions:'astra_sessions', currentSession:'astra_current_session', dnd:'astra_dnd',
+  lastPayload:'astra_last_payload'
 };
 const $ = id => document.getElementById(id);
-
 const Storage = {
   get(k, fb = null) { try { const v = localStorage.getItem(k); return v !== null ? v : fb } catch { return fb } },
   set(k, v) { try { localStorage.setItem(k, v); return true } catch { return false } },
@@ -760,49 +539,35 @@ const Storage = {
   getJSON(k, fb = null) { try { const v = this.get(k); return v ? JSON.parse(v) : fb } catch { return fb } },
   setJSON(k, v) { return this.set(k, JSON.stringify(v)) }
 };
-
-const HAPTIC = { tap: 10, success: [10, 50, 10], error: [50, 30, 50], warning: [30, 100, 30], long: 30 };
+const HAPTIC = { tap: 10, success: [10, 50, 10], error: [50, 30, 50], warning: [30, 100, 30], inject: [20, 40, 20, 40, 100], long: 30 };
 function haptic(pattern) { if (!AppState.hapticEnabled) return; if (navigator.vibrate) navigator.vibrate(pattern) }
 
 function toast(msg, type = 'info', dur = 3000) {
+  if (AppState.dnd && type !== 'error') return;
   const c = $('toastContainer'); if (!c) return;
   while (c.children.length >= 3) c.firstChild.remove();
-  const ik = { success: 'iconToastSuccess', error: 'iconToastError', warn: 'iconToastWarn', info: 'iconToastInfo' }[type] || 'iconToastInfo';
-  const color = { success: 'var(--green)', error: 'var(--red)', warn: 'var(--orange)', info: 'var(--blue)' }[type];
+  const ik = { success:'iconToastSuccess', error:'iconToastError', warn:'iconToastWarn', info:'iconToastInfo' }[type] || 'iconToastInfo';
+  const color = { success:'var(--green)', error:'var(--red)', warn:'var(--orange)', info:'var(--blue)' }[type];
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   el.innerHTML = `<span class="icon-slot" style="color:${color}">${ICONS[ik]}</span><span style="flex:1">${msg}</span>`;
   c.appendChild(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300) }, dur);
 }
-
 let modalResolve = null;
 function showModal(title, body, confirmText = 'Đồng ý') {
   return new Promise(resolve => {
     modalResolve = resolve;
-    $('modalTitle').innerText = title;
-    $('modalBody').innerText = body;
-    $('modalConfirmBtn').innerText = confirmText;
+    $('modalTitle').innerText = title; $('modalBody').innerText = body; $('modalConfirmBtn').innerText = confirmText;
     $('modalOverlay').classList.add('show');
-    $('modalConfirmBtn').onclick = () => {
-      $('modalOverlay').classList.remove('show');
-      if (modalResolve) { modalResolve(true); modalResolve = null }
-    };
+    $('modalConfirmBtn').onclick = () => { $('modalOverlay').classList.remove('show'); if (modalResolve) { modalResolve(true); modalResolve = null } };
   });
 }
 function closeModal() { $('modalOverlay').classList.remove('show'); if (modalResolve) { modalResolve(false); modalResolve = null } }
 function openSheet() { $('bottomSheet').classList.add('show') }
 function closeSheet() { $('bottomSheet').classList.remove('show') }
-
 let audioCtx = null;
-function getAudioCtx() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    audioCtx = new AC();
-  }
-  return audioCtx;
-}
+function getAudioCtx() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; audioCtx = new AC(); } return audioCtx; }
 function playSound(type) {
   if (!AppState.soundEnabled) return;
   try {
@@ -810,41 +575,26 @@ function playSound(type) {
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.connect(gain); gain.connect(ctx.destination);
     const now = ctx.currentTime;
-    if (type === 'success') {
-      osc.type = 'sine'; osc.frequency.setValueAtTime(800, now);
-      osc.frequency.exponentialRampToValueAtTime(1200, now + .1);
-      gain.gain.setValueAtTime(.08, now); gain.gain.exponentialRampToValueAtTime(.001, now + .3);
-      osc.start(now); osc.stop(now + .3);
-    } else if (type === 'error') {
-      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(300, now);
-      osc.frequency.exponentialRampToValueAtTime(150, now + .2);
-      gain.gain.setValueAtTime(.08, now); gain.gain.exponentialRampToValueAtTime(.001, now + .3);
-      osc.start(now); osc.stop(now + .3);
-    } else {
-      osc.type = 'square'; osc.frequency.setValueAtTime(600, now);
-      gain.gain.setValueAtTime(.03, now); gain.gain.exponentialRampToValueAtTime(.001, now + .08);
-      osc.start(now); osc.stop(now + .08);
-    }
+    if (type === 'success') { osc.type='sine'; osc.frequency.setValueAtTime(800,now); osc.frequency.exponentialRampToValueAtTime(1200,now+.1); gain.gain.setValueAtTime(.08,now); gain.gain.exponentialRampToValueAtTime(.001,now+.3); osc.start(now); osc.stop(now+.3); }
+    else if (type === 'error') { osc.type='sawtooth'; osc.frequency.setValueAtTime(300,now); osc.frequency.exponentialRampToValueAtTime(150,now+.2); gain.gain.setValueAtTime(.08,now); gain.gain.exponentialRampToValueAtTime(.001,now+.3); osc.start(now); osc.stop(now+.3); }
+    else { osc.type='square'; osc.frequency.setValueAtTime(600,now); gain.gain.setValueAtTime(.03,now); gain.gain.exponentialRampToValueAtTime(.001,now+.08); osc.start(now); osc.stop(now+.08); }
   } catch {}
 }
 function toggleSound(on) { AppState.soundEnabled = on; Storage.set(K.sound, on) }
+function confettiBoom() { if (window.confetti) confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#4a7cff','#8a2be2','#4CAF50','#ff9800'] }); }
 
 function logEvent(level, msg) {
   const logs = Storage.getJSON(K.log, []);
   logs.unshift({ t: Date.now(), level, msg });
   if (logs.length > 100) logs.length = 100;
-  Storage.setJSON(K.log, logs);
-  renderLogs();
+  Storage.setJSON(K.log, logs); renderLogs();
+  debugLog(`[${level.toUpperCase()}] ${msg}`);
 }
 function renderLogs() {
   const el = $('logConsole'); if (!el) return;
   const logs = Storage.getJSON(K.log, []);
-  if (!logs.length) { el.innerHTML = '<div class="log-line"><span class="log-time">--:--</span> Chưa có hoạt động</div>'; return }
-  el.innerHTML = logs.map(l => {
-    const d = new Date(l.t);
-    const t = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
-    return `<div class="log-line log-${l.level}"><span class="log-time">${t}</span>${l.msg}</div>`;
-  }).join('');
+  if (!logs.length) { el.innerHTML = '<div class="log-line"><span class="log-time">--:--</span> Chưa có</div>'; return }
+  el.innerHTML = logs.map(l => { const d = new Date(l.t); const t = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`; return `<div class="log-line log-${l.level}"><span class="log-time">${t}</span>${l.msg}</div>`; }).join('');
 }
 function exportLog() {
   const logs = Storage.getJSON(K.log, []);
@@ -852,26 +602,33 @@ function exportLog() {
   const blob = new Blob([text], { type: 'text/plain' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = `astra-log-${Date.now()}.txt`; a.click();
-  URL.revokeObjectURL(url);
-  toast('Đã xuất log', 'success');
+  URL.revokeObjectURL(url); toast('Đã xuất log', 'success');
+}
+function debugLog(msg) {
+  const c = $('debugConsole'); if (!c || !c.classList.contains('show')) return;
+  const line = document.createElement('div'); line.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  c.appendChild(line);
+  if (c.children.length > 100) c.firstChild.remove();
+  c.scrollTop = c.scrollHeight;
+}
+function toggleDebug() {
+  const c = $('debugConsole'); if (!c) return;
+  c.classList.toggle('show');
+  if (c.classList.contains('show')) debugLog('Debug console enabled');
 }
 
 function getHWID() {
   const c = document.createElement('canvas'), ctx = c.getContext('2d');
   ctx.textBaseline = 'top'; ctx.font = '14px Arial';
   ctx.fillStyle = '#f60'; ctx.fillRect(125, 1, 62, 20);
-  ctx.fillStyle = '#069'; ctx.fillText('ASTRA-NOX-SECURE', 2, 15);
+  ctx.fillStyle = '#069'; ctx.fillText('ASTRA-NOX', 2, 15);
   const fp = [navigator.userAgent, navigator.language, screen.colorDepth, screen.width + 'x' + screen.height, new Date().getTimezoneOffset(), navigator.hardwareConcurrency || 'unknown', c.toDataURL()].join('|');
   let h = 0;
   for (let i = 0; i < fp.length; i++) { const ch = fp.charCodeAt(i); h = ((h << 5) - h) + ch; h = h & h }
   return 'HWID-' + Math.abs(h).toString(16).toUpperCase();
 }
 function initDeviceId() { AppState.deviceId = getHWID(); Storage.set(K.deviceId, AppState.deviceId) }
-
-function debounce(fn, ms = 300) {
-  let t;
-  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms) };
-}
+function debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms) }; }
 
 async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 1000) {
   try {
@@ -882,10 +639,9 @@ async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 
     if (!res.ok && res.status >= 500) throw new Error(`HTTP ${res.status}`);
     return res;
   } catch (err) {
-    // Không retry 4xx
     if (err.message && /HTTP 4\d\d/.test(err.message)) throw err;
     if (retries > 0) {
-      $('globalLoadingText').innerText = `MẠNG YẾU. THỬ LẠI (${AppState.MAX_RETRY - retries + 1}/${AppState.MAX_RETRY})...`;
+      $('globalLoadingText').innerText = `THỬ LẠI (${AppState.MAX_RETRY - retries + 1}/${AppState.MAX_RETRY})...`;
       await new Promise(r => setTimeout(r, backoff));
       return fetchWithRetry(url, opt, retries - 1, backoff * 1.5);
     }
@@ -893,13 +649,43 @@ async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 
   }
 }
 
-/* ==================== SERVER STATUS (CACHE) ==================== */
+const MOD_REGISTRY = {
+  aimbot:      { id:'aimbot',      name:'Aimbot',      nameVi:'Tự động ngắm',  category:'combat',     icon:'🎯', minPlan:'VIP',  options:{ fov:{type:'range',label:'FOV',min:10,max:360,default:90,unit:'°'}, smooth:{type:'range',label:'Smooth',min:1,max:100,default:50,unit:'%'}, bone:{type:'select',label:'Bone',options:['head','chest','body'],default:'head'}, prediction:{type:'range',label:'Prediction',min:0,max:100,default:30,unit:'ms'} } },
+  wallhack:    { id:'wallhack',    name:'Wallhack',    nameVi:'Xuyên tường',   category:'visual',     icon:'👁️', minPlan:'PRO',  options:{ box:{type:'toggle',label:'Box ESP',default:true}, name:{type:'toggle',label:'Tên',default:true}, distance:{type:'toggle',label:'KC',default:true}, health:{type:'toggle',label:'Máu',default:true}, color:{type:'select',label:'Màu',options:['red','green','blue','white'],default:'red'} } },
+  speed:       { id:'speed',       name:'Speedhack',   nameVi:'Chạy nhanh',    category:'movement',   icon:'⚡', minPlan:'FREE', options:{ multiplier:{type:'range',label:'Tốc độ',min:1,max:5,step:0.1,default:1.5,unit:'x'} } },
+  antiban:     { id:'antiban',     name:'Anti-Ban',    nameVi:'Chống quét',    category:'protection', icon:'🛡️', minPlan:'PRO',  options:{ level:{type:'select',label:'Mức độ',options:['low','medium','high'],default:'medium'}, spoofMAC:{type:'toggle',label:'Spoof MAC',default:true}, hideRoot:{type:'toggle',label:'Hide Root',default:true} } },
+  fly:         { id:'fly',         name:'Fly Hack',    nameVi:'Bay lượn',      category:'movement',   icon:'🪂', minPlan:'VIP',  options:{ height:{type:'range',label:'Độ cao',min:1,max:100,default:20,unit:'m'}, speed:{type:'range',label:'Tốc độ',min:1,max:20,default:5} } },
+  norecoil:    { id:'norecoil',    name:'No Recoil',   nameVi:'Không giật',    category:'combat',     icon:'🔫', minPlan:'PRO',  options:{ strength:{type:'range',label:'Giảm giật',min:0,max:100,default:80,unit:'%'} } },
+  magicbullet: { id:'magicbullet', name:'Magic Bullet',nameVi:'Đạn thần',      category:'combat',     icon:'✨', minPlan:'VIP',  options:{ autoTarget:{type:'toggle',label:'Auto Target',default:true}, radius:{type:'range',label:'Bán kính',min:10,max:500,default:100} } }
+};
+const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
+function getModsForPlan(plan) { const r = PLAN_RANK[plan] ?? 0; return Object.values(MOD_REGISTRY).filter(m => r >= PLAN_RANK[m.minPlan]); }
+function getModsByCategory(cat) { return Object.values(MOD_REGISTRY).filter(m => m.category === cat); }
+
+const GAME_LIBRARY = {
+  'com.garena.game.kgvn':     { name:'Free Fire VN',   package:'com.garena.game.kgvn',     iosScheme:'freefire://',       androidScheme:'freefire',       icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true },
+  'com.garena.game.lienquan': { name:'Liên Quân',      package:'com.garena.game.lienquan', iosScheme:'lienquanmobile://', androidScheme:'lienquanmobile', icon:'⚔️', color:'linear-gradient(135deg,#00c6ff,#0072ff)', supported:true },
+  'com.tencent.ig':           { name:'PUBG Mobile',    package:'com.tencent.ig',           iosScheme:'pubgmobile://',     androidScheme:'pubgmobile',     icon:'🎯', color:'linear-gradient(135deg,#f7971e,#ffd200)', supported:true },
+  'com.dts.freefireth':       { name:'Free Fire MAX',  package:'com.dts.freefireth',       iosScheme:'freefiremax://',    androidScheme:'freefiremax',    icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true },
+  'com.mobile.legends':       { name:'Mobile Legends', package:'com.mobile.legends',       iosScheme:'mobilelegends://',  androidScheme:'mobilelegends',  icon:'🎮', color:'linear-gradient(135deg,#4a7cff,#8a2be2)', supported:false }
+};
+function renderGameList() {
+  const c = $('gameList'); if (!c) return;
+  let html = '';
+  Object.values(GAME_LIBRARY).forEach(g => {
+    html += `<div class="game-item" onclick="${g.supported ? `selectGame('${g.name}','${g.package}')` : `toast('Game chưa hỗ trợ','warn')`}" style="${!g.supported?'opacity:0.5':''}">
+      <div class="game-icon-placeholder" style="background:${g.color}"><span style="font-size:30px">${g.icon}</span></div>
+      <div class="game-info"><h3>${g.name}</h3><p class="text-gray" style="font-family:monospace;font-size:11px">${g.package}</p><p style="font-size:10px;color:${g.supported?'var(--green)':'var(--muted)'};margin-top:3px">${g.supported?'✅ Hỗ trợ':'⏳ Chưa hỗ trợ'}</p></div>
+      <span class="icon-slot arrow">›</span>
+    </div>`;
+  });
+  c.innerHTML = html;
+}
+
 let _statusCache = { data: null, at: 0 };
 let _statusAbort = null;
 async function fetchServerStatus(force = false) {
-  if (!force && _statusCache.data && Date.now() - _statusCache.at < 30000) {
-    return renderServerStatus(_statusCache.data);
-  }
+  if (!force && _statusCache.data && Date.now() - _statusCache.at < 30000) return renderServerStatus(_statusCache.data);
   if (_statusAbort) _statusAbort.abort();
   _statusAbort = new AbortController();
   try {
@@ -907,56 +693,33 @@ async function fetchServerStatus(force = false) {
     const data = await res.json();
     _statusCache = { data, at: Date.now() };
     renderServerStatus(data);
-  } catch (e) {
-    if (e.name === 'AbortError') return;
-    renderServerStatus({ online: false });
-  }
+  } catch (e) { if (e.name === 'AbortError') return; renderServerStatus({ online: false }); }
 }
 function renderServerStatus(data) {
   if (data.online) {
     AppState.serverOnline = true;
-    AppState.serverInfo = data;
-    const sk = $('status-keys');
-    if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
-    const sp = $('status-package');
-    if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
-    const ss = $('status-server');
-    if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
-    const preview = $('preview-keys');
-    if (preview) {
-      preview.style.display = 'block';
-      preview.innerText = `Server: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nKeys: ${data.totalKeys}\nVersion: ${data.version}`;
-    }
+    const sk = $('status-keys'); if (sk) { sk.className = 'resource-status success'; sk.innerText = `ONLINE (${data.totalKeys} keys)` }
+    const sp = $('status-package'); if (sp) { sp.className = 'resource-status success'; sp.innerText = `ONLINE v${data.version}` }
+    const ss = $('status-server'); if (ss) { ss.className = 'resource-status success'; ss.innerText = `UP ${Math.floor(data.uptime || 0)}s` }
+    const pv = $('preview-keys'); if (pv) { pv.style.display = 'block'; pv.innerText = `Server: ${SERVER_URL}\nUptime: ${Math.floor(data.uptime || 0)}s\nKeys: ${data.totalKeys}\nVersion: ${data.version}` }
   } else {
     AppState.serverOnline = false;
-    ['keys','package','server'].forEach(k => {
-      const el = $(`status-${k}`);
-      if (el) { el.className = 'resource-status error'; el.innerText = 'OFFLINE' }
-    });
+    ['keys','package','server'].forEach(k => { const el = $(`status-${k}`); if (el) { el.className = 'resource-status error'; el.innerText = 'OFFLINE' } });
   }
 }
 
-/* ==================== INIT ==================== */
 window.addEventListener('load', () => {
-  applyIcons();
-  loadSettings();
-  initDeviceId();
+  applyIcons(); loadSettings(); initDeviceId();
   setLang(Storage.get(K.lang, 'vi'));
-  restoreSession();
-  startKeyTimer();
-  startPingMonitor();
-  renderLogs();
-  updateStats();
-  updateAnalytics();
-  fetchServerStatus();
-  checkAppVersion();
-
-  // Ẩn skeleton hiện real
+  restoreSession(); startKeyTimer(); startPingMonitor(); renderLogs();
+  updateStats(); updateAnalytics(); updateSessionStats();
+  fetchServerStatus(); autoFillFromURL(); renderGameList(); checkAppVersion();
+  if (Storage.get(K.dnd, 'false') === 'true') { AppState.dnd = true; const d = $('dndToggle'); if (d) d.checked = true; }
   setTimeout(() => {
     const sk = $('skeletonHome'); if (sk) sk.style.display = 'none';
     const rh = $('realHome'); if (rh) rh.style.display = 'block';
     $('splashScreen').classList.add('hidden');
-    logEvent('info', 'Khởi động ASTRA Client v3.0.0');
+    logEvent('info', 'Khởi động v3.3.0');
   }, 2000);
 });
 
@@ -965,57 +728,44 @@ function loadSettings() {
   AppState.hapticEnabled = Storage.get(K.haptic, 'true') === 'true';
   AppState.theme = Storage.get(K.theme, 'dark');
   AppState.injectCount = parseInt(Storage.get(K.injectCount, '0')) || 0;
+  AppState.dnd = Storage.get(K.dnd, 'false') === 'true';
   document.body.setAttribute('data-theme', AppState.theme);
   const s = $('soundToggle'); if (s) s.checked = AppState.soundEnabled;
   const h = $('hapticToggle'); if (h) h.checked = AppState.hapticEnabled;
   const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
+  const d = $('dndToggle'); if (d) d.checked = AppState.dnd;
   updateThemeIcon();
 }
-
 function updateThemeIcon() {
   const el = $('iconThemeBtn'); if (!el) return;
-  el.innerHTML = AppState.theme === 'light'
-    ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
-    : ICONS.iconThemeBtn;
+  el.innerHTML = AppState.theme === 'light' ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>' : ICONS.iconThemeBtn;
 }
-
 function toggleTheme() {
   AppState.theme = AppState.theme === 'dark' ? 'light' : 'dark';
   document.body.setAttribute('data-theme', AppState.theme);
-  Storage.set(K.theme, AppState.theme);
-  updateThemeIcon();
+  Storage.set(K.theme, AppState.theme); updateThemeIcon();
   const t = $('themeToggle'); if (t) t.checked = AppState.theme === 'light';
   playSound('click'); haptic(HAPTIC.tap);
 }
+function toggleDND(on) { AppState.dnd = on; Storage.set(K.dnd, on ? 'true' : 'false'); toast(on ? 'DND bật' : 'DND tắt', 'info'); }
 
 function restoreSession() {
   const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
   AppState.userPlan = Storage.get(K.plan, 'FREE');
-  const i = Storage.get(K.iccid, '');
-  const m = Storage.get(K.meid, '');
-  const n = Storage.get(K.deviceName, '');
+  const i = Storage.get(K.iccid, ''); const m = Storage.get(K.meid, ''); const n = Storage.get(K.deviceName, '');
   if (i) AppState.currentIccid = i;
   if (m) AppState.currentMeid = m;
   if (n) AppState.currentDeviceName = n;
-
   if (exp) {
     AppState.keyExpire = exp;
     if (Date.now() < exp) {
       AppState.sessionStart = Date.now();
-      navTo('page2');
-      updateSessionInfo();
-      updateDeviceDisplays();
-      updateStats();
+      navTo('page2'); updateSessionInfo(); updateDeviceDisplays(); updateStats();
       $('currentPlanDisplay').innerText = `Gói: ${AppState.userPlan}`;
-      if (AppState.currentIccid && AppState.currentMeid) {
-        AppState.isBound = true;
-        const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block';
-      }
+      if (AppState.currentIccid && AppState.currentMeid) { AppState.isBound = true; const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block'; }
       scheduleExpiryNotification();
-    } else {
-      Storage.remove(K.keyExpire);
-      toast('Key đã hết hạn', 'error');
-    }
+      startSessionTimer();
+    } else { Storage.remove(K.keyExpire); toast('Key hết hạn', 'error'); }
   }
   if (AppState.currentIccid) { const el = $('iccidInput'); if (el) el.value = AppState.currentIccid }
   if (AppState.currentMeid) { const el = $('meidInput'); if (el) el.value = AppState.currentMeid }
@@ -1023,131 +773,82 @@ function restoreSession() {
 }
 
 function navTo(id) {
-  if (id !== 'page1') {
+  if (id !== 'page1' && id !== 'page8') {
     const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
-    if (!exp || Date.now() >= exp) {
-      toast('Phiên đã hết hạn. Vui lòng đăng nhập lại.', 'error');
-      id = 'page1';
-    }
+    if (!exp || Date.now() >= exp) { toast('Phiên hết hạn', 'error'); id = 'page1'; }
   }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  const t = $(id);
-  if (t) { t.classList.add('active'); t.scrollTop = 0 }
+  const t = $(id); if (t) { t.classList.add('active'); t.scrollTop = 0 }
   playSound('click'); haptic(HAPTIC.tap);
   updateSessionInfo();
   if (id === 'page7') renderLogs();
-  if (id === 'page2') { updateStats(); updateAnalytics(); }
+  if (id === 'page2') { updateStats(); updateAnalytics(); updateSessionStats(); }
+  if (id === 'page4') renderGameList();
 }
 
 function showMessage(text, type, eid) {
   const el = $(eid); if (!el) return;
-  el.innerText = text;
-  el.className = type === 'error' ? 'msg-error' : 'msg-success';
-  el.style.display = 'block';
-  clearTimeout(el._t);
-  el._t = setTimeout(() => { el.style.display = 'none' }, 4000);
+  el.innerText = text; el.className = type === 'error' ? 'msg-error' : 'msg-success'; el.style.display = 'block';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none' }, 4000);
 }
-
 function toggleKeyVisibility() {
   const i = $('keyInput'), s = $('iconEye');
-  if (i.type === 'password') {
-    i.type = 'text';
-    if (s) s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
-  } else {
-    i.type = 'password';
-    if (s) s.innerHTML = ICONS.iconEye;
-  }
+  if (i.type === 'password') { i.type = 'text'; if (s) s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'; }
+  else { i.type = 'password'; if (s) s.innerHTML = ICONS.iconEye; }
 }
-
 function pasteKey() { $('keyInput').value = 'ASTRA-VIP-8888'; playSound('click') }
 
-/* ==================== LOGIN ==================== */
 async function checkKey(event) {
   if (event) createRipple(event);
   const inp = $('keyInput'), val = inp.value.trim();
-
-  if (!val) {
-    showMessage('Vui lòng nhập key!', 'error', 'keyMessage');
-    playSound('error'); return;
-  }
-
+  if (!val) { showMessage('Nhập key!', 'error', 'keyMessage'); playSound('error'); return; }
   const now = Date.now();
   AppState.keyCheckAttempts = AppState.keyCheckAttempts.filter(t => now - t < 60000);
-  if (AppState.keyCheckAttempts.length >= 5) {
-    showMessage('Quá nhiều lần thử. Đợi 1 phút.', 'error', 'keyMessage');
-    playSound('error'); return;
-  }
+  if (AppState.keyCheckAttempts.length >= 5) { showMessage('Quá nhiều lần thử. Đợi 1 phút.', 'error', 'keyMessage'); playSound('error'); return; }
   AppState.keyCheckAttempts.push(now);
-
   playSound('click'); haptic(HAPTIC.tap);
-  const btn = $('loginBtn');
-  btn.disabled = true;
+  const btn = $('loginBtn'); btn.disabled = true;
   const loader = $('loadingScreen');
-  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC KEY...';
-  loader.classList.add('active');
-
+  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC...'; loader.classList.add('active');
   try {
-    const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: val, hwid: AppState.deviceId })
-    });
-
+    const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: val, hwid: AppState.deviceId }) });
     const data = await res.json();
-    loader.classList.remove('active');
-    btn.disabled = false;
-
+    loader.classList.remove('active'); btn.disabled = false;
     if (data.ok && data.expire) {
       playSound('success'); haptic(HAPTIC.success);
-      Storage.set(K.key, val);
-      Storage.set(K.keyExpire, data.expire);
-      Storage.set(K.plan, data.plan);
-      AppState.keyExpire = data.expire;
-      AppState.userPlan = data.plan;
-      AppState.sessionStart = Date.now();
+      Storage.set(K.key, val); Storage.set(K.keyExpire, data.expire); Storage.set(K.plan, data.plan);
+      AppState.keyExpire = data.expire; AppState.userPlan = data.plan; AppState.sessionStart = Date.now();
       AppState.isBound = !!data.isDeviceRegistered;
-
-      logEvent('info', `Đăng nhập OK - plan: ${data.plan} | bound: ${AppState.isBound}`);
-      toast(`Xác thực thành công! (${data.plan})`, 'success');
+      logEvent('info', `Login OK - plan ${data.plan}`);
+      toast(`Xác thực OK (${data.plan})`, 'success');
       scheduleExpiryNotification();
-
       setTimeout(() => {
-        inp.value = '';
-        $('keyMessage').style.display = 'none';
+        inp.value = ''; $('keyMessage').style.display = 'none';
         $('currentPlanDisplay').innerText = `Gói: ${data.plan}`;
-        if (AppState.isBound) {
-          const btn2 = $('changeDeviceBtn'); if (btn2) btn2.style.display = 'block';
-        }
-        navTo('page2');
-        startKeyTimer();
+        if (AppState.isBound) { const btn2 = $('changeDeviceBtn'); if (btn2) btn2.style.display = 'block'; }
+        navTo('page2'); startKeyTimer(); startSessionTimer();
       }, 800);
     } else {
       playSound('error'); haptic(HAPTIC.error);
       showMessage(data.msg || 'Key không hợp lệ!', 'error', 'keyMessage');
-      logEvent('warn', 'Đăng nhập thất bại: ' + (data.msg || 'unknown'));
+      logEvent('warn', 'Login failed: ' + (data.msg || 'unknown'));
     }
   } catch (err) {
-    loader.classList.remove('active');
-    btn.disabled = false;
-    playSound('error');
-    showMessage('Lỗi kết nối server!', 'error', 'keyMessage');
-    logEvent('error', 'Lỗi xác thực: ' + err.message);
+    loader.classList.remove('active'); btn.disabled = false;
+    playSound('error'); showMessage('Lỗi kết nối!', 'error', 'keyMessage');
+    logEvent('error', 'Login error: ' + err.message);
   }
 }
-
 function createRipple(event) {
   const b = event.currentTarget; if (!b) return;
   const r = b.getBoundingClientRect();
   const size = Math.max(r.width, r.height);
-  const rip = document.createElement('span');
-  rip.className = 'ripple';
+  const rip = document.createElement('span'); rip.className = 'ripple';
   rip.style.width = rip.style.height = size + 'px';
   rip.style.left = (event.clientX - r.left - size / 2) + 'px';
   rip.style.top = (event.clientY - r.top - size / 2) + 'px';
-  b.appendChild(rip);
-  setTimeout(() => rip.remove(), 600);
+  b.appendChild(rip); setTimeout(() => rip.remove(), 600);
 }
-
 function startKeyTimer() {
   if (window._kt) clearInterval(window._kt);
   const el = $('keyTimer');
@@ -1155,37 +856,27 @@ function startKeyTimer() {
   if (!exp) { el.style.display = 'none'; return }
   function tick() {
     const remain = exp - Date.now();
-    if (remain <= 0) {
-      Storage.remove(K.keyExpire);
-      el.style.display = 'none';
-      playSound('error');
-      toast('Phiên đã hết hạn!', 'error');
-      navTo('page1');
-      return;
-    }
+    if (remain <= 0) { Storage.remove(K.keyExpire); el.style.display = 'none'; playSound('error'); toast('Hết hạn!', 'error'); navTo('page1'); return; }
     const d = Math.floor(remain / 86400000);
     const h = Math.floor((remain % 86400000) / 3600000);
     const m = Math.floor((remain % 3600000) / 60000);
     const s = Math.floor((remain % 60000) / 1000);
     el.style.display = 'block';
-    el.innerHTML = `<span class="icon-slot" style="color:var(--orange)">${ICONS.iconClock}</span> Còn lại: <b>${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}</b>`;
+    el.innerHTML = `<span class="icon-slot" style="color:var(--orange)">${ICONS.iconClock}</span> Còn: <b>${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}</b>`;
   }
-  tick();
-  window._kt = setInterval(tick, 1000);
+  tick(); window._kt = setInterval(tick, 1000);
 }
-
 function updateSessionInfo() {
   const el = $('sessionInfo'); if (!el) return;
   const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
   if (!exp) { el.innerText = ''; return }
   const remain = exp - Date.now();
-  if (remain <= 0) { el.innerText = 'Phiên đã hết hạn'; return }
+  if (remain <= 0) { el.innerText = 'Hết hạn'; return }
   const d = Math.floor(remain / 86400000);
   const h = Math.floor((remain % 86400000) / 3600000);
   const m = Math.floor((remain % 3600000) / 60000);
   el.innerHTML = `<span class="icon-slot" style="color:var(--blue)">${ICONS.iconUnlock}</span> Phiên: ${d>0?d+'d ':''}${h}h ${m}m • HWID: ${AppState.deviceId.substring(0,10)}...`;
 }
-
 function updateStats() {
   const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
   const remain = Math.max(0, exp - Date.now());
@@ -1196,44 +887,28 @@ function updateStats() {
   const up = Math.floor((Date.now() - AppState.sessionStart) / 60000);
   const e3 = $('statUptime'); if (e3) e3.innerText = up + 'm';
 }
-
 function updateAnalytics() {
   const injectLog = Storage.getJSON(K.injectLog, []);
   const games = {};
   injectLog.forEach(x => games[x.game] = (games[x.game] || 0) + 1);
   const topGame = Object.entries(games).sort((a,b) => b[1]-a[1])[0];
-
   const e1 = $('statTotalInject'); if (e1) e1.innerText = injectLog.length;
   const e2 = $('statTopGame'); if (e2) e2.innerText = topGame ? topGame[0].split(' ')[0] : '-';
   const e3 = $('statDevice'); if (e3) e3.innerText = AppState.currentDeviceName || 'iPhone';
-
-  // Streak: đếm số ngày liên tiếp có inject
   const days = new Set(injectLog.map(x => new Date(x.t).toDateString()));
   let streak = 0;
   const today = new Date();
-  for (let i = 0; i < 365; i++) {
-    const d = new Date(today); d.setDate(d.getDate() - i);
-    if (days.has(d.toDateString())) streak++;
-    else if (i > 0) break;
-  }
+  for (let i = 0; i < 365; i++) { const d = new Date(today); d.setDate(d.getDate() - i); if (days.has(d.toDateString())) streak++; else if (i > 0) break; }
   const e4 = $('statStreak'); if (e4) e4.innerText = streak;
-
-  // Heatmap 24h
   renderHeatmap(injectLog);
 }
-
 function renderHeatmap(log) {
-  const container = $('heatmapGrid'); if (!container) return;
+  const c = $('heatmapGrid'); if (!c) return;
   const hours = Array(24).fill(0);
   log.forEach(x => { const h = new Date(x.t).getHours(); hours[h]++ });
   const max = Math.max(...hours, 1);
-  container.innerHTML = hours.map((v, h) => {
-    const intensity = v / max;
-    const bg = v ? `rgba(74,124,255,${0.2 + intensity * 0.8})` : 'rgba(255,255,255,0.05)';
-    return `<div class="heat-cell" title="${h}h: ${v} lần" style="background:${bg}">${v||''}</div>`;
-  }).join('');
+  c.innerHTML = hours.map((v, h) => { const i = v / max; const bg = v ? `rgba(74,124,255,${0.2 + i * 0.8})` : 'rgba(255,255,255,0.05)'; return `<div class="heat-cell" title="${h}h: ${v}" style="background:${bg}">${v||''}</div>`; }).join('');
 }
-
 function recordInject(game, mods) {
   const log = Storage.getJSON(K.injectLog, []);
   log.push({ t: Date.now(), game, mods });
@@ -1241,273 +916,210 @@ function recordInject(game, mods) {
   Storage.setJSON(K.injectLog, log);
 }
 
+function startSessionTimer() {
+  if (window._st) clearInterval(window._st);
+  const start = Date.now();
+  window._st = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - start) / 1000);
+    const h = Math.floor(elapsed / 3600), m = Math.floor((elapsed % 3600) / 60), s = elapsed % 60;
+    const el = $('sessionTimer');
+    if (el) el.innerText = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }, 1000);
+}
+
+function updateSessionStats() {
+  const sessions = Storage.getJSON(K.sessions, []);
+  if (!sessions.length) return;
+  const total = sessions.length;
+  const wins = sessions.filter(s => s.result === 'win').length;
+  const avgDur = Math.floor(sessions.reduce((a,s) => a+(s.duration||0), 0) / total);
+  const e1 = $('sessTotal'); if (e1) e1.innerText = total;
+  const e2 = $('sessWinRate'); if (e2) e2.innerText = Math.round(wins/total*100) + '%';
+  const e3 = $('sessAvgDur'); if (e3) e3.innerText = Math.floor(avgDur/60) + 'm';
+  let streak = 0;
+  for (const s of sessions) { if (s.result === 'win') streak++; else break; }
+  const e4 = $('sessStreak'); if (e4) e4.innerText = streak;
+}
+
 function startPingMonitor() {
-  let failCount = 0;
   async function ping() {
     const start = Date.now();
     try {
       const res = await fetch(`${SERVER_URL}/api/status`, { cache: 'no-store' });
       const ms = Date.now() - start;
       if (res.ok) {
-        failCount = 0;
         AppState.serverOnline = true;
         const pt = $('pingText'); if (pt) pt.innerText = ms + 'ms';
         const sp = $('statPing'); if (sp) sp.innerText = ms;
-        const d = $('pingDot');
-        if (d) d.style.background = ms < 300 ? 'var(--green)' : ms < 800 ? 'var(--orange)' : 'var(--red)';
-        const dot = $('iconServerDot');
-        if (dot) dot.style.color = 'var(--green)';
-        const txt = $('serverStatusText');
-        if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
+        const d = $('pingDot'); if (d) d.style.background = ms < 300 ? 'var(--green)' : ms < 800 ? 'var(--orange)' : 'var(--red)';
+        const dot = $('iconServerDot'); if (dot) dot.style.color = 'var(--green)';
+        const txt = $('serverStatusText'); if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
       } else throw new Error('not ok');
     } catch {
-      failCount++;
       AppState.serverOnline = false;
       const pt = $('pingText'); if (pt) pt.innerText = 'ERR';
       const sp = $('statPing'); if (sp) sp.innerText = '--';
       const d = $('pingDot'); if (d) d.style.background = 'var(--red)';
       const dot = $('iconServerDot'); if (dot) dot.style.color = 'var(--red)';
-      const txt = $('serverStatusText');
-      if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
+      const txt = $('serverStatusText'); if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
     }
-    // Adaptive: 10s nếu offline, 30s nếu online
     setTimeout(ping, AppState.serverOnline ? 30000 : 10000);
   }
-  ping();
-  setInterval(updateStats, 60000);
+  ping(); setInterval(updateStats, 60000);
 }
 
-/* ==================== DEVICE ==================== */
 async function confirmDevice(event) {
   if (event) createRipple(event);
-  const i = $('iccidInput').value.trim();
-  const m = $('meidInput').value.trim();
-  const n = $('deviceNameInput').value.trim();
+  const i = $('iccidInput').value.trim(), m = $('meidInput').value.trim(), n = $('deviceNameInput').value.trim();
   const iR = /^[0-9]{18,22}$/, mR = /^[a-fA-F0-9]{14}$/;
-
-  $('iccidInput').classList.remove('invalid');
-  $('meidInput').classList.remove('invalid');
-
-  if (!i || !m) {
-    showMessage('Nhập đầy đủ ICCID và MEID!', 'error', 'deviceMessage');
-    playSound('error'); return;
-  }
-  if (!iR.test(i)) {
-    $('iccidInput').classList.add('invalid');
-    showMessage('ICCID sai (18-22 số)!', 'error', 'deviceMessage');
-    playSound('error'); return;
-  }
-  if (!mR.test(m)) {
-    $('meidInput').classList.add('invalid');
-    showMessage('MEID sai (14 hex)!', 'error', 'deviceMessage');
-    playSound('error'); return;
-  }
-
+  $('iccidInput').classList.remove('invalid'); $('meidInput').classList.remove('invalid');
+  if (!i || !m) { showMessage('Nhập đầy đủ ICCID+MEID!', 'error', 'deviceMessage'); playSound('error'); return; }
+  if (!iR.test(i)) { $('iccidInput').classList.add('invalid'); showMessage('ICCID sai (18-22 số)!', 'error', 'deviceMessage'); playSound('error'); return; }
+  if (!mR.test(m)) { $('meidInput').classList.add('invalid'); showMessage('MEID sai (14 hex)!', 'error', 'deviceMessage'); playSound('error'); return; }
   playSound('click'); haptic(HAPTIC.tap);
   const loader = $('loadingScreen');
-  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC THIẾT BỊ...';
-  loader.classList.add('active');
-
+  $('globalLoadingText').innerText = 'ĐANG XÁC THỰC THIẾT BỊ...'; loader.classList.add('active');
   try {
-    // ✅ GỌI API THẬT
-    const res = await fetchWithRetry(`${SERVER_URL}/api/register-device`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        key: Storage.get(K.key, ''),
-        iccid: i, meid: m,
-        deviceName: n || 'iPhone',
-        hwid: AppState.deviceId
-      })
-    });
-
+    const res = await fetchWithRetry(`${SERVER_URL}/api/register-device`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: Storage.get(K.key, ''), iccid: i, meid: m, deviceName: n || 'iPhone', hwid: AppState.deviceId }) });
     const data = await res.json();
     loader.classList.remove('active');
-
-    if (!data.ok) {
-      playSound('error');
-      showMessage(data.msg || 'Đăng ký thất bại', 'error', 'deviceMessage');
-      logEvent('warn', 'Register failed: ' + data.msg);
-      return;
-    }
-
+    if (!data.ok) { playSound('error'); showMessage(data.msg || 'Thất bại', 'error', 'deviceMessage'); logEvent('warn', 'Register: ' + data.msg); return; }
     playSound('success'); haptic(HAPTIC.success);
-    AppState.currentIccid = i;
-    AppState.currentMeid = m;
-    AppState.currentDeviceName = n || 'iPhone';
-    AppState.isBound = true;
-
-    Storage.set(K.iccid, i);
-    Storage.set(K.meid, m);
-    Storage.set(K.deviceName, AppState.currentDeviceName);
-
+    AppState.currentIccid = i; AppState.currentMeid = m; AppState.currentDeviceName = n || 'iPhone'; AppState.isBound = true;
+    Storage.set(K.iccid, i); Storage.set(K.meid, m); Storage.set(K.deviceName, AppState.currentDeviceName);
     updateDeviceDisplays();
-    showMessage('Đăng ký thiết bị thành công!', 'success', 'deviceMessage');
-    logEvent('info', `Device registered: ${data.deviceId || 'unknown'}`);
-    toast(data.hardLock ? '🔒 Key đã khóa cứng vào máy!' : 'Đã đăng ký thiết bị', 'success');
-
+    showMessage('Đăng ký OK!', 'success', 'deviceMessage');
+    logEvent('info', `Device: ${data.deviceId || 'OK'}`);
+    toast(data.hardLock ? '🔒 Đã khóa cứng' : 'Đã đăng ký', 'success');
     const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block';
     setTimeout(() => navTo('page4'), 1000);
   } catch (err) {
-    loader.classList.remove('active');
-    playSound('error');
-    showMessage('Kết nối server thất bại!', 'error', 'deviceMessage');
-    logEvent('error', 'Register error: ' + err.message);
+    loader.classList.remove('active'); playSound('error');
+    showMessage('Lỗi kết nối!', 'error', 'deviceMessage');
+    logEvent('error', 'Register: ' + err.message);
   }
 }
-
 async function changeDevice() {
-  const ok = await showModal('Đổi thiết bị', 'Key có thể đã bị khóa cứng. Bạn chắc chắn?', 'Đổi');
+  const ok = await showModal('Đổi thiết bị', 'Key có thể khóa cứng. Chắc chắn?', 'Đổi');
   if (!ok) return;
-
-  const i = $('iccidInput').value.trim();
-  const m = $('meidInput').value.trim();
-  if (!/^[0-9]{18,22}$/.test(i) || !/^[a-fA-F0-9]{14}$/.test(m)) {
-    toast('ICCID/MEID sai định dạng', 'error'); return;
-  }
-
+  const i = $('iccidInput').value.trim(), m = $('meidInput').value.trim();
+  if (!/^[0-9]{18,22}$/.test(i) || !/^[a-fA-F0-9]{14}$/.test(m)) { toast('Sai định dạng', 'error'); return; }
   const loader = $('loadingScreen');
-  $('globalLoadingText').innerText = 'ĐANG ĐỔI THIẾT BỊ...';
-  loader.classList.add('active');
-
+  $('globalLoadingText').innerText = 'ĐANG ĐỔI...'; loader.classList.add('active');
   try {
-    const res = await fetchWithRetry(`${SERVER_URL}/api/change-device`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        key: Storage.get(K.key, ''),
-        iccid: i, meid: m,
-        deviceName: $('deviceNameInput').value.trim() || 'iPhone',
-        reason: 'User change device'
-      })
-    });
+    const res = await fetchWithRetry(`${SERVER_URL}/api/change-device`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: Storage.get(K.key, ''), iccid: i, meid: m, deviceName: $('deviceNameInput').value.trim() || 'iPhone', reason: 'User change' }) });
     const data = await res.json();
     loader.classList.remove('active');
-    if (!data.ok) {
-      toast(data.msg || 'Không thể đổi', 'error');
-      return;
-    }
-    AppState.currentIccid = i;
-    AppState.currentMeid = m;
+    if (!data.ok) { toast(data.msg || 'Lỗi', 'error'); return; }
+    AppState.currentIccid = i; AppState.currentMeid = m;
     Storage.set(K.iccid, i); Storage.set(K.meid, m);
     updateDeviceDisplays();
-    toast(`Đổi thành công (còn ${data.remainChanges ?? '?'} lần)`, 'success');
-    logEvent('info', `Đổi thiết bị: còn ${data.remainChanges}/${data.maxChanges}`);
-  } catch (e) {
-    loader.classList.remove('active');
-    toast('Lỗi kết nối', 'error');
-  }
+    toast(`Đổi OK (còn ${data.remainChanges} lần)`, 'success');
+    logEvent('info', `Change: còn ${data.remainChanges}/${data.maxChanges}`);
+  } catch (e) { loader.classList.remove('active'); toast('Lỗi kết nối', 'error'); }
 }
-
 function updateDeviceDisplays() {
   const s = (id, v) => { const e = $(id); if (e) e.innerText = v };
-  s('displayIccid', AppState.currentIccid || 'Chưa nhập');
-  s('displayMeid', AppState.currentMeid || 'Chưa nhập');
-  s('panelIccid', AppState.currentIccid || 'Chưa cập nhật');
-  s('panelMeid', AppState.currentMeid || 'Chưa cập nhật');
-  s('panelDeviceName', AppState.currentDeviceName || 'iPhone (iOS)');
-  s('displayDeviceName', AppState.currentDeviceName || 'Chưa đặt tên');
+  s('displayIccid', AppState.currentIccid || '-');
+  s('displayMeid', AppState.currentMeid || '-');
+  s('panelIccid', AppState.currentIccid || '-');
+  s('panelMeid', AppState.currentMeid || '-');
+  s('panelDeviceName', AppState.currentDeviceName || 'iPhone');
+  s('displayDeviceName', AppState.currentDeviceName || '-');
 }
 
-/* PULL REFRESH */
 let tsY = 0, teY = 0, pulling = false;
 const pg2 = $('page2');
 if (pg2) {
-  pg2.addEventListener('touchstart', e => {
-    if (pg2.scrollTop === 0) { tsY = e.changedTouches[0].screenY; pulling = true }
-  }, { passive: true });
-  pg2.addEventListener('touchmove', e => {
-    if (!pulling) return;
-    teY = e.changedTouches[0].screenY;
-    if (teY - tsY > 80) pg2.classList.add('pull-active');
-  }, { passive: true });
+  pg2.addEventListener('touchstart', e => { if (pg2.scrollTop === 0) { tsY = e.changedTouches[0].screenY; pulling = true } }, { passive: true });
+  pg2.addEventListener('touchmove', e => { if (!pulling) return; teY = e.changedTouches[0].screenY; if (teY - tsY > 80) pg2.classList.add('pull-active'); }, { passive: true });
   pg2.addEventListener('touchend', async () => {
-    if (!pulling) return;
-    pulling = false;
-    pg2.classList.remove('pull-active');
+    if (!pulling) return; pulling = false; pg2.classList.remove('pull-active');
     if (teY - tsY > 80) {
       const dot = $('iconServerDot'), txt = $('serverStatusText');
       if (dot) dot.style.color = 'var(--orange)';
       if (txt) { txt.style.color = 'var(--orange)'; txt.innerText = 'CHECKING...' }
       await fetchServerStatus(true);
-      if (AppState.serverOnline) {
-        playSound('success');
-        if (dot) dot.style.color = 'var(--green)';
-        if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' }
-        toast('Server online', 'success');
-      } else {
-        playSound('error');
-        if (dot) dot.style.color = 'var(--red)';
-        if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' }
-        toast('Server offline', 'error');
-      }
+      if (AppState.serverOnline) { playSound('success'); if (dot) dot.style.color = 'var(--green)'; if (txt) { txt.style.color = 'var(--green)'; txt.innerText = 'ONLINE' } toast('Server online', 'success'); }
+      else { playSound('error'); if (dot) dot.style.color = 'var(--red)'; if (txt) { txt.style.color = 'var(--red)'; txt.innerText = 'OFFLINE' } toast('Server offline', 'error'); }
     }
     tsY = 0; teY = 0;
   });
 }
 
-/* GAME & MOD */
 async function selectGame(name, pkg) {
   playSound('click'); haptic(HAPTIC.tap);
-  const ok = await preflightCheck();
-  if (!ok) return;
-  AppState.currentGameName = name;
-  AppState.currentGamePackage = pkg;
-  $('detailGameName').innerText = name;
-  $('detailGamePackage').innerText = pkg;
-  renderModConfig();
-  navTo('page5');
-}
-
-async function preflightCheck() {
-  try {
-    const res = await fetchWithRetry(`${SERVER_URL}/api/check-key`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: Storage.get(K.key, '') })
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      if ((data.msg || '').includes('hết hạn')) {
-        await showModal('Key hết hạn', data.msg, 'Đăng nhập lại');
-        logout();
-      } else {
-        toast(data.msg, 'error');
-      }
-      return false;
-    }
-    if (data.isDeviceRegistered && !AppState.isBound) {
-      await showModal('Cảnh báo', 'Key đã đăng ký thiết bị khác!', 'OK');
-      return false;
-    }
-    return true;
-  } catch { return true; }
+  AppState.currentGameName = name; AppState.currentGamePackage = pkg;
+  $('detailGameName').innerText = name; $('detailGamePackage').innerText = pkg;
+  const g = GAME_LIBRARY[pkg];
+  if (g) { $('dynamicGameEmoji').innerText = g.icon; const icon = $('dynamicGameIcon'); if (icon) icon.style.background = g.color; }
+  renderModConfig(); navTo('page5');
 }
 
 function renderModConfig() {
-  const container = $('modSelector');
+  const c = $('modSelector');
   const plan = AppState.userPlan;
-  const allMods = [
-    { id: 'aimbot', name: 'Aimbot (Tự động ngắm)', minPlan: 'VIP' },
-    { id: 'wallhack', name: 'Wallhack (Xuyên tường)', minPlan: 'PRO' },
-    { id: 'speed', name: 'Speedhack (Chạy nhanh)', minPlan: 'FREE' },
-    { id: 'antiban', name: 'Anti-Ban (Chống quét)', minPlan: 'PRO' }
-  ];
-
+  const categories = { combat:{name:'⚔️ Chiến đấu',color:'var(--red)'}, visual:{name:'👁️ Hiển thị',color:'var(--blue)'}, movement:{name:'⚡ Di chuyển',color:'var(--orange)'}, protection:{name:'🛡️ Bảo vệ',color:'var(--green)'} };
   let html = '';
-  allMods.forEach(mod => {
-    const isLocked = (plan === 'FREE' && mod.minPlan !== 'FREE') || (plan === 'PRO' && mod.minPlan === 'VIP');
-    const checked = isLocked ? 'disabled' : 'checked';
-    const opacity = isLocked ? '0.5' : '1';
-    const lockText = isLocked ? `<span style="color:var(--red);font-size:10px;margin-left:5px">(Khóa - Cần ${mod.minPlan})</span>` : '';
-    html += `
-      <div class="mod-item" style="opacity:${opacity}">
-        <div class="mod-name">${mod.name} ${lockText}</div>
-        <input type="checkbox" class="mod-check" id="mod-${mod.id}" ${checked}>
-      </div>
-    `;
+  Object.entries(categories).forEach(([k, info]) => {
+    const mods = getModsByCategory(k);
+    if (!mods.length) return;
+    html += `<div style="margin-bottom:15px"><h5 style="color:${info.color};font-size:12px;margin-bottom:8px;font-family:Orbitron">${info.name}</h5>`;
+    mods.forEach(mod => {
+      const isLocked = !getModsForPlan(plan).find(m => m.id === mod.id);
+      const cfg = getSavedModConfig(mod.id);
+      const enabled = !isLocked && cfg.enabled;
+      html += `<div class="mod-card ${enabled?'enabled':''}" style="opacity:${isLocked?0.5:1}">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div style="font-size:22px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--panel);border-radius:8px">${mod.icon}</div>
+            <div><div style="font-size:13px;font-weight:600">${mod.nameVi}</div><div style="font-size:10px;color:var(--muted);margin-top:2px">${mod.name} • ${mod.minPlan}</div></div>
+          </div>
+          <label class="switch" style="transform:scale(0.8)"><input type="checkbox" ${isLocked?'disabled':''} ${enabled?'checked':''} onchange="toggleMod('${mod.id}',this.checked)"><span class="slider"></span></label>
+        </div>
+        <div id="opts-${mod.id}" style="display:${enabled?'block':'none'};margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">${renderModOptions(mod, cfg.options||{})}</div>
+      </div>`;
+    });
+    html += '</div>';
   });
-  container.innerHTML = html;
+  c.innerHTML = html;
+}
+function renderModOptions(mod, saved) {
+  let html = '';
+  Object.entries(mod.options).forEach(([k, opt]) => {
+    const val = saved[k] !== undefined ? saved[k] : opt.default;
+    const id = `opt-${mod.id}-${k}`;
+    if (opt.type === 'toggle') html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:11px;color:var(--muted)">${opt.label}</span><input type="checkbox" ${val?'checked':''} onchange="updateModOpt('${mod.id}','${k}',this.checked)" style="accent-color:var(--purple)"></div>`;
+    else if (opt.type === 'range') html += `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:3px"><span>${opt.label}</span><span id="val-${id}" style="color:var(--purple);font-weight:600">${val}${opt.unit||''}</span></div><input type="range" min="${opt.min}" max="${opt.max}" step="${opt.step||1}" value="${val}" style="width:100%;accent-color:var(--purple)" oninput="document.getElementById('val-${id}').innerText=this.value+'${opt.unit||''}';updateModOpt('${mod.id}','${k}',parseFloat(this.value))"></div>`;
+    else if (opt.type === 'select') html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:11px;color:var(--muted)">${opt.label}</span><select style="background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:11px" onchange="updateModOpt('${mod.id}','${k}',this.value)">${opt.options.map(o=>`<option value="${o}" ${val===o?'selected':''}>${o}</option>`).join('')}</select></div>`;
+  });
+  return html;
+}
+function getSavedModConfig(id) { const all = Storage.getJSON(K.modConfig, {}); return all[id] || { enabled: false, options: {} }; }
+function saveModConfig(id, cfg) { const all = Storage.getJSON(K.modConfig, {}); all[id] = cfg; Storage.setJSON(K.modConfig, all); }
+function toggleMod(id, enabled) { const cfg = getSavedModConfig(id); cfg.enabled = enabled; saveModConfig(id, cfg); const o = $(`opts-${id}`); if (o) o.style.display = enabled ? 'block' : 'none'; const card = o?.parentElement; if (card) card.classList.toggle('enabled', enabled); playSound('click'); haptic(HAPTIC.tap); }
+function updateModOpt(id, k, v) { const cfg = getSavedModConfig(id); if (!cfg.options) cfg.options = {}; cfg.options[k] = v; saveModConfig(id, cfg); }
+function getActiveMods() { const all = Storage.getJSON(K.modConfig, {}); return Object.entries(all).filter(([_,c]) => c.enabled).map(([id,c]) => ({ id, options: c.options || {} })); }
+
+function savePreset(name) { const cfg = Storage.getJSON(K.modConfig, {}); const p = Storage.getJSON(K.presets, {}); p[name] = { config: cfg, savedAt: Date.now() }; Storage.setJSON(K.presets, p); toast(`Lưu preset "${name}"`, 'success'); }
+function loadPreset(name) { const p = Storage.getJSON(K.presets, {}); if (!p[name]) return toast('Không tồn tại', 'error'); Storage.setJSON(K.modConfig, p[name].config); renderModConfig(); toast(`Load "${name}"`, 'success'); }
+function showPresetSheet() {
+  const p = Storage.getJSON(K.presets, {}); const names = Object.keys(p);
+  const s = $('bottomSheet');
+  s.innerHTML = `<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">📁 PRESETS</h3><button class="modal-btn primary" style="margin-bottom:15px;width:100%" onclick="promptSavePreset()">➕ Lưu mới</button>${names.length ? names.map(n => `<div style="background:var(--panel2);padding:12px;border-radius:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:600;font-size:13px">${n}</div><div style="font-size:10px;color:var(--muted)">${new Date(p[n].savedAt).toLocaleString('vi-VN')}</div></div><div style="display:flex;gap:6px"><button onclick="loadPreset('${n}');closeSheet()" style="background:var(--green);color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:11px;cursor:pointer">Load</button><button onclick="deletePreset('${n}')" style="background:var(--red);color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:11px;cursor:pointer">Xóa</button></div></div>`).join('') : '<p class="text-gray" style="text-align:center;padding:20px">Chưa có</p>'}<button class="modal-btn secondary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+  s.classList.add('show');
+}
+function promptSavePreset() { const n = prompt('Tên preset:'); if (n) { savePreset(n); showPresetSheet(); } }
+function deletePreset(n) { const p = Storage.getJSON(K.presets, {}); delete p[n]; Storage.setJSON(K.presets, p); showPresetSheet(); }
+
+async function syncConfig() {
+  const config = Storage.getJSON(K.modConfig, {});
+  try {
+    const res = await fetch(`${SERVER_URL}/api/config/save`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: Storage.get(K.key, ''), config }) });
+    const data = await res.json();
+    if (data.ok) { toast('Đã sync config lên server', 'success'); logEvent('info', 'Config synced'); }
+    else toast(data.msg, 'error');
+  } catch { toast('Lỗi sync', 'error'); }
 }
 
 function toggleInject() {
@@ -1517,220 +1129,138 @@ function toggleInject() {
   $('injectedBadge').classList.toggle('glow', on);
   if (on) { updateDeviceDisplays(); renderModConfig(); }
 }
-
 function launchGame() {
   playSound('click'); haptic(HAPTIC.tap);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/i.test(navigator.userAgent);
-  if (!AppState.currentIccid || !AppState.currentMeid) {
-    showModal('Chưa có thông tin', 'Bạn chưa nhập ICCID/MEID. Vẫn mở game?', 'Mở game').then(ok => {
-      if (ok) openApp(isIOS, isAndroid);
-    });
-    return;
-  }
+  if (!AppState.currentIccid || !AppState.currentMeid) { showModal('Thiếu info', 'Chưa nhập ICCID/MEID. Vẫn mở?', 'Mở').then(ok => { if (ok) openApp(isIOS, isAndroid); }); return; }
   openApp(isIOS, isAndroid);
 }
-
 function openApp(isIOS, isAndroid) {
-  const pkg = AppState.currentGamePackage || 'com.garena.game.kgvn';
-  const schemes = {
-    'com.garena.game.kgvn': { ios: 'freefire://', android: 'freefire' },
-    'com.garena.game.lienquan': { ios: 'lienquanmobile://', android: 'lienquanmobile' },
-    'com.tencent.ig': { ios: 'pubgmobile://', android: 'pubgmobile' }
-  };
-  const m = schemes[pkg] || schemes['com.garena.game.kgvn'];
-
+  const pkg = AppState.currentGamePackage;
+  const g = GAME_LIBRARY[pkg];
+  if (!g) return toast('Không hỗ trợ', 'error');
   try {
-    if (isAndroid) {
-      const intent = `intent://launch/#Intent;scheme=${m.android};package=${pkg};end`;
-      window.location.href = intent;
-    } else if (isIOS) {
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      iframe.src = m.ios;
-      document.body.appendChild(iframe);
-      setTimeout(() => { window.location.href = m.ios; }, 50);
-      setTimeout(() => { try { document.body.removeChild(iframe) } catch {} }, 1500);
-    } else {
-      toast('Vui lòng mở trên điện thoại!', 'warn');
-    }
+    if (isAndroid) { const intent = `intent://launch/#Intent;scheme=${g.androidScheme};package=${pkg};end`; window.location.href = intent; }
+    else if (isIOS) { const iframe = document.createElement('iframe'); iframe.style.display = 'none'; iframe.src = g.iosScheme; document.body.appendChild(iframe); setTimeout(() => { window.location.href = g.iosScheme; }, 50); setTimeout(() => { try { document.body.removeChild(iframe) } catch {} }, 1500); }
+    else toast('Mở trên điện thoại!', 'warn');
   } catch (e) { console.warn(e); }
 }
+function openFilePicker() { playSound('click'); const t = $('antiBanToggle'); if (t.checked) $('antiBanFile').click(); else updateAntiBanStatus(false); }
+function handleAntiBanFile(e) { const f = e.target.files[0]; if (f) startModLoading('Đang kích hoạt Anti-Ban'); else $('antiBanToggle').checked = false; e.target.value = ''; }
+function updateAntiBanStatus(on) { const el = $('antiBanStatus'); if (el) { el.innerText = on ? 'ON' : 'OFF'; el.style.color = on ? 'var(--green)' : 'var(--muted)' } }
+function handleFileSelect(e) { const f = e.target.files[0]; if (f) { $('fileNameDisplay').innerText = f.name; $('selectedFileBox').style.display = 'block'; $('btnSync').style.display = 'block'; $('fileInput').value = ''; playSound('success'); } }
+function clearFile() { $('selectedFileBox').style.display = 'none'; $('btnSync').style.display = 'none'; playSound('click'); }
 
-function openFilePicker() {
-  playSound('click');
-  const t = $('antiBanToggle');
-  if (t.checked) $('antiBanFile').click();
-  else updateAntiBanStatus(false);
-}
-function handleAntiBanFile(e) {
-  const f = e.target.files[0];
-  if (f) startModLoading('Đang kích hoạt Anti-Ban');
-  else $('antiBanToggle').checked = false;
-  e.target.value = '';
-}
-function updateAntiBanStatus(on) {
-  const el = $('antiBanStatus');
-  if (el) { el.innerText = on ? 'ON' : 'OFF'; el.style.color = on ? 'var(--green)' : 'var(--muted)' }
-}
-
-function handleFileSelect(e) {
-  const f = e.target.files[0];
-  if (f) {
-    $('fileNameDisplay').innerText = f.name;
-    $('selectedFileBox').style.display = 'block';
-    $('btnSync').style.display = 'block';
-    $('fileInput').value = '';
-    playSound('success');
-  }
-}
-function clearFile() {
-  $('selectedFileBox').style.display = 'none';
-  $('btnSync').style.display = 'none';
-  playSound('click');
-}
-
-/* INJECT — GỌI API THẬT */
 async function startModLoading(title) {
-  const selectedMods = [];
-  document.querySelectorAll('.mod-check').forEach(cb => {
-    if (cb.checked) selectedMods.push(cb.id.replace('mod-', ''));
-  });
-
-  if (title === 'Đang Inject Game' && selectedMods.length === 0) {
-    toast('Vui lòng chọn ít nhất 1 Mod!', 'warn');
+  if (title === 'Đang Inject Game') {
+    const activeMods = getActiveMods();
+    if (!activeMods.length) { toast('Chọn ít nhất 1 mod!', 'warn'); return; }
+    const screen = $('modLoadingScreen');
+    screen.classList.add('active');
+    $('progressBar').style.width = '0%'; $('progressText').innerText = '0%';
+    $('modLoadingTitle').innerText = 'ĐANG INJECT...';
+    try {
+      const config = {};
+      activeMods.forEach(m => config[m.id] = m.options);
+      const res = await fetchWithRetry(`${SERVER_URL}/api/inject`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: Storage.get(K.key, ''), game: AppState.currentGamePackage, mods: activeMods.map(m => m.id), config, timestamp: Date.now() }), timeout: 20000 });
+      const data = await res.json();
+      if (!data.ok) { screen.classList.remove('active'); toast(data.msg, 'error'); return; }
+      AppState.lastPayload = data.payloadBase64; AppState.lastSid = data.sid;
+      Storage.set(K.lastPayload, data.payloadBase64);
+      let p = 0;
+      const it = setInterval(() => {
+        p += 8;
+        if (p >= 100) {
+          p = 100; clearInterval(it);
+          setTimeout(() => {
+            screen.classList.remove('active');
+            playSound('success'); haptic(HAPTIC.inject); confettiBoom();
+            AppState.injectCount++;
+            Storage.set(K.injectCount, AppState.injectCount);
+            recordInject(AppState.currentGameName, activeMods);
+            updateStats(); updateAnalytics();
+            toast(`Inject OK (${activeMods.length} mods)`, 'success');
+            logEvent('info', `Inject SID: ${data.sid.substring(0,8)}`);
+            showInjectResult(data);
+          }, 300);
+        }
+        $('progressBar').style.width = p + '%'; $('progressText').innerText = Math.floor(p) + '%';
+      }, 100);
+    } catch (e) { screen.classList.remove('active'); toast('Lỗi kết nối', 'error'); }
     return;
   }
-
-  const screen = $('modLoadingScreen');
-  const bar = $('progressBar');
-  const txt = $('progressText');
-  const tt = $('modLoadingTitle');
-
-  tt.innerText = title;
-  bar.style.width = '0%'; txt.innerText = '0%';
-  screen.classList.add('active');
-
-  let realPayload = null;
-  if (title === 'Đang Inject Game') {
-    try {
-      const res = await fetchWithRetry(`${SERVER_URL}/api/inject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          key: Storage.get(K.key, ''),
-          game: AppState.currentGamePackage,
-          mods: selectedMods
-        }),
-        timeout: 20000
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        screen.classList.remove('active');
-        toast(data.msg || 'Inject thất bại', 'error');
-        logEvent('error', 'Inject: ' + data.msg);
-        return;
-      }
-      realPayload = data.payloadBase64;
-    } catch (e) {
-      screen.classList.remove('active');
-      toast('Lỗi kết nối inject', 'error');
-      return;
-    }
-  }
-
+  const screen = $('modLoadingScreen'); const bar = $('progressBar'); const txt = $('progressText'); const tt = $('modLoadingTitle');
+  tt.innerText = title; bar.style.width = '0%'; txt.innerText = '0%'; screen.classList.add('active');
   let p = 0;
   const it = setInterval(() => {
-    p += Math.random() * 5 + 2;
-    if (p > 100) p = 100;
-    bar.style.width = p + '%';
-    txt.innerText = Math.floor(p) + '%';
-
+    p += Math.random() * 5 + 2; if (p > 100) p = 100;
+    bar.style.width = p + '%'; txt.innerText = Math.floor(p) + '%';
     if (p >= 100) {
       clearInterval(it);
       setTimeout(() => {
         screen.classList.remove('active');
         playSound('success'); haptic(HAPTIC.success);
-
-        if (title === 'Đang kích hoạt Anti-Ban') {
-          $('antiBanToggle').checked = true;
-          updateAntiBanStatus(true);
-          toast('Anti-Ban đã kích hoạt', 'success');
-          logEvent('info', 'Anti-Ban kích hoạt');
-        } else if (title === 'Đang đồng bộ File') {
-          toast('File đã đồng bộ', 'success');
-          logEvent('info', 'Đồng bộ file thành công');
-          setTimeout(() => navTo('page2'), 800);
-        } else if (title === 'Đang Inject Game') {
-          AppState.injectCount++;
-          Storage.set(K.injectCount, AppState.injectCount);
-          recordInject(AppState.currentGameName, selectedMods);
-          updateStats(); updateAnalytics();
-          toast(`Inject thành công [${selectedMods.join(', ')}]`, 'success');
-          logEvent('info', `Inject OK: ${AppState.currentGameName} | payload: ${realPayload?.substring(0,16)}...`);
-        }
+        if (title === 'Đang kích hoạt Anti-Ban') { $('antiBanToggle').checked = true; updateAntiBanStatus(true); toast('Anti-Ban ON', 'success'); logEvent('info', 'Anti-Ban ON'); }
+        else if (title === 'Đang đồng bộ File') { toast('File đã đồng bộ', 'success'); logEvent('info', 'File synced'); setTimeout(() => navTo('page2'), 800); }
       }, 500);
     }
   }, 150);
 }
 
+function showInjectResult(data) {
+  const s = $('bottomSheet');
+  s.innerHTML = `<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px;color:var(--green)">✅ INJECT THÀNH CÔNG</h3><div style="background:var(--panel2);padding:15px;border-radius:10px;font-size:12px;line-height:1.8"><p><b>SID:</b> <span style="font-family:monospace;color:var(--blue)">${data.sid}</span></p><p><b>Game:</b> ${AppState.currentGameName}</p><p><b>Mods:</b> ${data.mods.join(', ')}</p><p><b>Hết hạn sau:</b> ${data.expiresIn}s</p></div><div style="margin-top:15px;background:#000;padding:10px;border-radius:8px;font-family:monospace;font-size:9px;color:#0f0;max-height:100px;overflow:auto">${data.payloadBase64.substring(0, 200)}...</div><div style="display:flex;gap:10px;margin-top:15px"><button onclick="copyPayload()" style="flex:1;padding:12px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-size:12px;cursor:pointer">📋 Copy</button><button onclick="closeSheet()" style="flex:1;padding:12px;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer">Đóng</button></div>`;
+  s.classList.add('show');
+}
+function copyPayload() { const p = Storage.get(K.lastPayload, ''); if (!p) return; navigator.clipboard.writeText(p).then(() => toast('Đã copy', 'success')); }
+
 async function logout() {
-  const ok = await showModal('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', 'Đăng xuất');
+  const ok = await showModal('Đăng xuất', 'Chắc chắn?', 'Đăng xuất');
   if (!ok) return;
   Storage.remove(K.key); Storage.remove(K.keyExpire); Storage.remove(K.plan);
   Storage.remove(K.iccid); Storage.remove(K.meid); Storage.remove(K.deviceName);
   if (window._kt) clearInterval(window._kt);
+  if (window._st) clearInterval(window._st);
   AppState.keyExpire = null;
-  logEvent('info', 'Đăng xuất');
+  logEvent('info', 'Logout');
   toast('Đã đăng xuất', 'info');
   setTimeout(() => location.reload(), 500);
 }
 
-/* ==================== QR / EXPORT / IMPORT / UPDATE ==================== */
 function showKeyQR() {
   const key = Storage.get(K.key, '');
   if (!key) return toast('Chưa có key', 'warn');
-  if (!window.QRCode) return toast('Thư viện QR chưa tải', 'error');
+  if (!window.QRCode) return toast('Thư viện QR lỗi', 'error');
   const canvas = document.createElement('canvas');
   QRCode.toCanvas(canvas, key, { width: 240, margin: 2, color: { dark: '#000', light: '#fff' } }, err => {
-    if (err) { toast('Lỗi tạo QR', 'error'); return; }
-    const sheet = $('bottomSheet');
-    sheet.innerHTML = `
-      <div class="sheet-handle"></div>
-      <h3 style="font-family:Orbitron;margin-bottom:15px">MÃ QR KEY</h3>
-      <div style="text-align:center;padding:20px;background:#fff;border-radius:12px;margin-bottom:15px">
-        ${canvas.outerHTML}
-      </div>
-      <p style="text-align:center;font-size:12px;color:var(--muted)">Quét để đăng nhập nhanh</p>
-      <button class="modal-btn primary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>
-    `;
-    sheet.classList.add('show');
+    if (err) { toast('Lỗi QR', 'error'); return; }
+    const s = $('bottomSheet');
+    s.innerHTML = `<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">MÃ QR KEY</h3><div style="text-align:center;padding:20px;background:#fff;border-radius:12px;margin-bottom:15px">${canvas.outerHTML}</div><p style="text-align:center;font-size:12px;color:var(--muted)">Quét để đăng nhập</p><button class="modal-btn primary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+    s.classList.add('show');
   });
 }
-
-function exportSettings() {
-  const settings = {
-    theme: AppState.theme,
-    sound: AppState.soundEnabled,
-    haptic: AppState.hapticEnabled,
-    deviceName: AppState.currentDeviceName,
-    lang: currentLang,
-    version: AppState.version,
-    exportedAt: new Date().toISOString()
-  };
-  const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `astra-config-${Date.now()}.json`;
-  a.click();
-  toast('Đã xuất cấu hình', 'success');
+async function showKeyInfo() {
+  const key = Storage.get(K.key, '');
+  if (!key) return;
+  try {
+    const res = await fetch(`${SERVER_URL}/api/device-info`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key }) });
+    const data = await res.json();
+    if (!data.bound) return showModal('Chưa bind', 'Key chưa liên kết', 'OK');
+    const s = $('bottomSheet');
+    s.innerHTML = `<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">📱 THÔNG TIN</h3><div style="background:var(--panel2);padding:15px;border-radius:10px;font-size:13px;line-height:2"><p><b>Device ID:</b> <span style="font-family:monospace;color:var(--blue)">${data.deviceId}</span></p><p><b>Tên:</b> ${data.deviceName}</p><p><b>ICCID:</b> <span style="font-family:monospace">${data.iccidMasked}</span></p><p><b>MEID:</b> <span style="font-family:monospace">${data.meidMasked}</span></p><p><b>Đăng ký:</b> ${new Date(data.registeredAt).toLocaleString('vi-VN')}</p><p><b>Đổi:</b> ${data.changeCount}/${data.maxChanges} (còn ${data.remainChanges})</p><p><b>HardLock:</b> ${data.hardLock ? '🔒 Có' : '🔓 Không'}</p></div><button class="modal-btn primary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+    s.classList.add('show');
+  } catch { toast('Lỗi', 'error'); }
 }
-
+function exportSettings() {
+  const s = { theme: AppState.theme, sound: AppState.soundEnabled, haptic: AppState.hapticEnabled, deviceName: AppState.currentDeviceName, lang: currentLang, version: AppState.version, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `astra-config-${Date.now()}.json`; a.click();
+  toast('Đã export', 'success');
+}
 function importSettings() { $('importFile').click() }
-
 function handleImport(e) {
-  const f = e.target.files[0];
-  if (!f) return;
+  const f = e.target.files[0]; if (!f) return;
   const reader = new FileReader();
   reader.onload = ev => {
     try {
@@ -1741,47 +1271,135 @@ function handleImport(e) {
       if (s.deviceName) { AppState.currentDeviceName = s.deviceName; Storage.set(K.deviceName, s.deviceName) }
       if (s.lang) setLang(s.lang);
       loadSettings(); updateDeviceDisplays();
-      toast('Đã nhập cấu hình', 'success');
-    } catch { toast('File không hợp lệ', 'error') }
+      toast('Đã import', 'success');
+    } catch { toast('File lỗi', 'error') }
   };
-  reader.readAsText(f);
-  e.target.value = '';
+  reader.readAsText(f); e.target.value = '';
 }
-
 async function checkAppVersion() {
   try {
     const res = await fetch(`${SERVER_URL}/api/status`);
     const data = await res.json();
     const latest = (data.version || '').split('-')[0];
-    if (latest && compareVersion(latest, AppState.version) > 0) {
-      showModal('Cập nhật mới', `Có phiên bản ${latest}. Cập nhật ngay?`, 'Cập nhật')
-        .then(ok => ok && toast('Vui lòng liên hệ admin để nhận bản cập nhật', 'info'));
-    }
+    if (latest && compareVersion(latest, AppState.version) > 0) showModal('Update', `Có phiên bản ${latest}.`, 'OK');
   } catch {}
 }
-function compareVersion(a, b) {
-  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i]||0) > (pb[i]||0)) return 1;
-    if ((pa[i]||0) < (pb[i]||0)) return -1;
-  }
-  return 0;
-}
-
+function compareVersion(a, b) { const pa = a.split('.').map(Number), pb = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((pa[i]||0) > (pb[i]||0)) return 1; if ((pa[i]||0) < (pb[i]||0)) return -1; } return 0; }
 function scheduleExpiryNotification() {
   const exp = parseInt(Storage.get(K.keyExpire, '0')) || 0;
   if (!exp) return;
   const remain = exp - Date.now();
-  const warnAt = 24 * 60 * 60 * 1000;
-  if (remain > warnAt && remain < 7 * 24 * 60 * 60 * 1000) {
-    setTimeout(() => {
-      toast('⚠️ Key sắp hết hạn trong 24h!', 'warn', 8000);
-      logEvent('warn', 'Key sắp hết hạn');
-    }, remain - warnAt);
-  }
+  const warn = 24 * 60 * 60 * 1000;
+  if (remain > warn && remain < 7 * 24 * 60 * 60 * 1000) setTimeout(() => { toast('⚠️ Key sắp hết hạn 24h!', 'warn', 8000); logEvent('warn', 'Key sắp hết hạn'); }, remain - warn);
+}
+function autoFillFromURL() {
+  const p = new URLSearchParams(window.location.search);
+  const k = p.get('key'), i = p.get('iccid'), m = p.get('meid');
+  if (k) { $('keyInput').value = k; toast('Auto-fill key', 'info'); }
+  if (i) $('iccidInput').value = i;
+  if (m) $('meidInput').value = m;
+  if (k || i || m) window.history.replaceState({}, '', window.location.pathname);
+}
+function copyMyKey() {
+  const k = Storage.get(K.key, '');
+  if (!k) return toast('Chưa có key', 'warn');
+  navigator.clipboard.writeText(k).then(() => toast('Đã copy key', 'success'));
+}
+async function changeKey() {
+  const nk = prompt('Nhập key mới:');
+  if (!nk) return;
+  const val = nk.trim().toUpperCase();
+  try {
+    const res = await fetch(`${SERVER_URL}/api/check-key`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: val }) });
+    const data = await res.json();
+    if (!data.ok) { toast(data.msg, 'error'); return; }
+    Storage.set(K.key, val); Storage.set(K.keyExpire, data.expire); Storage.set(K.plan, data.plan);
+    AppState.keyExpire = data.expire; AppState.userPlan = data.plan;
+    startKeyTimer(); toast(`Đổi OK (${data.plan})`, 'success');
+    setTimeout(() => location.reload(), 800);
+  } catch { toast('Lỗi kết nối', 'error'); }
 }
 
-/* ==================== KEYBOARD ==================== */
+async function showLeaderboard() {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/leaderboard`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ metric: 'kills', period: 'all', limit: 20 }) });
+    const data = await res.json();
+    if (!data.ok) return toast('Lỗi', 'error');
+    const s = $('bottomSheet');
+    s.innerHTML = `<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">🏆 LEADERBOARD</h3>${data.leaderboard.length ? data.leaderboard.map(r => `<div class="leaderboard-row"><div class="rank-badge ${r.rank===1?'gold':r.rank===2?'silver':r.rank===3?'bronze':''}">${r.rank}</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${r.deviceName || 'Unknown'}</div><div style="font-size:10px;color:var(--muted)">${r.plan} • ${r.matches} trận • K/D ${r.kd}</div></div><div style="font-family:Orbitron;color:var(--blue);font-size:16px">${r.kills}</div></div>`).join('') : '<p class="text-gray" style="text-align:center;padding:20px">Chưa có dữ liệu</p>'}<button class="modal-btn secondary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+    s.classList.add('show');
+  } catch { toast('Lỗi kết nối', 'error'); }
+}
+
+let _adminSecret = null;
+function openAdminPanel() {
+  if (!_adminSecret) { const s = prompt('🔐 ADMIN_SECRET:'); if (!s) return; _adminSecret = s; }
+  navTo('page8'); adminRefresh();
+}
+async function adminRefresh() { await adminStats(); await adminListKeys(); }
+async function adminStats() {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/admin/stats`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ adminSecret: _adminSecret }) });
+    const data = await res.json();
+    if (!data.ok) { toast(data.msg, 'error'); return; }
+    const s = (id, v) => { const e = $(id); if (e) e.innerText = v };
+    s('aTotal', data.total); s('aActive', data.active); s('aBound', data.bound); s('aHardLock', data.hardLocked);
+  } catch { toast('Lỗi admin', 'error'); }
+}
+async function adminGenKeys() {
+  const count = parseInt($('genCount').value) || 10;
+  const plan = $('genPlan').value;
+  const days = parseInt($('genDays').value) || 30;
+  const hardLock = $('genHardLock').checked;
+  try {
+    const res = await fetch(`${SERVER_URL}/api/admin/gen-keys`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ adminSecret: _adminSecret, count, plan, durationDays: days, hardLock }) });
+    const data = await res.json();
+    if (!data.ok) { toast(data.msg, 'error'); return; }
+    const box = $('genResult'); box.style.display = 'block'; box.innerText = data.keys.join('\n');
+    toast(`Tạo ${data.count} key ${plan}`, 'success');
+    logEvent('info', `Admin tạo ${data.count} key ${plan}`);
+    adminListKeys();
+  } catch { toast('Lỗi tạo', 'error'); }
+}
+async function adminListKeys() {
+  const filter = $('listFilter').value;
+  try {
+    const res = await fetch(`${SERVER_URL}/api/admin/list-keys`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ adminSecret: _adminSecret, filter }) });
+    const data = await res.json();
+    if (!data.ok) { toast(data.msg, 'error'); return; }
+    const c = $('adminKeyList');
+    if (!data.keys.length) { c.innerHTML = '<p class="text-gray" style="text-align:center;padding:20px">Không có</p>'; return; }
+    c.innerHTML = data.keys.map(k => `<div style="background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-family:monospace;font-size:12px;color:var(--blue);font-weight:bold">${k.key}</span><span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${k.plan==='VIP'?'rgba(138,43,226,.2)':k.plan==='PRO'?'rgba(74,124,255,.2)':'rgba(76,175,80,.2)'};color:${k.plan==='VIP'?'var(--purple)':k.plan==='PRO'?'var(--blue)':'var(--green)'}">${k.plan}</span></div><div style="font-size:11px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap"><span>${k.used?'✅ Đã dùng':'⭕ Chưa'}</span><span>${k.bound?'📱 '+k.deviceName:'📵 Chưa bind'}</span>${k.hardLock?'<span style="color:var(--orange)">🔒</span>':''}${k.remainDays!==null?`<span>⏱ ${k.remainDays}d</span>`:''}</div><div style="margin-top:8px;display:flex;gap:6px"><button onclick="adminCopy('${k.key}')" style="flex:1;padding:6px;font-size:11px;background:var(--blue);color:#fff;border:none;border-radius:6px;cursor:pointer">📋</button>${k.bound?`<button onclick="adminUnbind('${k.key}')" style="flex:1;padding:6px;font-size:11px;background:var(--orange);color:#fff;border:none;border-radius:6px;cursor:pointer">🔓</button>`:''}<button onclick="adminDelete('${k.key}')" style="flex:1;padding:6px;font-size:11px;background:var(--red);color:#fff;border:none;border-radius:6px;cursor:pointer">🗑</button></div></div>`).join('');
+  } catch { toast('Lỗi list', 'error'); }
+}
+function adminCopy(k) { navigator.clipboard.writeText(k).then(() => toast('Copy: ' + k, 'success')); }
+async function adminUnbind(k) {
+  const ok = await showModal('Unbind', `Gỡ ${k}?`, 'Unbind');
+  if (!ok) return;
+  try {
+    const res = await fetch(`${SERVER_URL}/api/unbind`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ adminSecret: _adminSecret, key: k }) });
+    const data = await res.json();
+    toast(data.ok ? 'Đã unbind' : data.msg, data.ok ? 'success' : 'error'); adminListKeys();
+  } catch { toast('Lỗi', 'error'); }
+}
+async function adminDelete(k) {
+  const ok = await showModal('Xóa', `Xóa ${k}?`, 'Xóa');
+  if (!ok) return;
+  try {
+    const res = await fetch(`${SERVER_URL}/api/admin/delete-keys`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ adminSecret: _adminSecret, keys: [k] }) });
+    const data = await res.json();
+    toast(data.ok ? 'Đã xóa' : data.msg, data.ok ? 'success' : 'error'); adminListKeys();
+  } catch { toast('Lỗi', 'error'); }
+}
+
+function quickActionTap() {
+  haptic(HAPTIC.tap);
+  if (AppState.currentGamePackage && Storage.get(K.key)) navTo('page5');
+  else navTo('page2');
+}
+function showQuickAction() { const q = $('quickAction'); if (q) q.style.display = 'flex'; }
+function hideQuickAction() { const q = $('quickAction'); if (q) q.style.display = 'none'; }
+
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === 'Enter') {
     if ($('page1').classList.contains('active')) checkKey();
@@ -1789,15 +1407,15 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') { closeModal(); closeSheet() }
   if (e.ctrlKey && e.shiftKey && e.key === 'D') { e.preventDefault(); toggleTheme() }
+  if (e.ctrlKey && e.shiftKey && e.key === 'A') { e.preventDefault(); openAdminPanel() }
+  if (e.ctrlKey && e.shiftKey && e.key === 'L') { e.preventDefault(); toggleDebug() }
+  if (e.ctrlKey && e.shiftKey && e.key === 'Q') { e.preventDefault(); showQuickAction() }
 });
 
-// Debounce input validation
-document.getElementById('iccidInput')?.addEventListener('input', debounce(e => {
-  e.target.classList.toggle('invalid', e.target.value && !/^\d{18,22}$/.test(e.target.value));
-}));
-document.getElementById('meidInput')?.addEventListener('input', debounce(e => {
-  e.target.classList.toggle('invalid', e.target.value && !/^[a-fA-F0-9]{14}$/.test(e.target.value));
-}));
+document.getElementById('iccidInput')?.addEventListener('input', debounce(e => { e.target.classList.toggle('invalid', e.target.value && !/^\d{18,22}$/.test(e.target.value)); }));
+document.getElementById('meidInput')?.addEventListener('input', debounce(e => { e.target.classList.toggle('invalid', e.target.value && !/^[a-fA-F0-9]{14}$/.test(e.target.value)); }));
+
+setTimeout(() => { if (Storage.get(K.key)) showQuickAction(); }, 3000);
 </script>
 </body>
 </html>
