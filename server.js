@@ -1,10 +1,10 @@
 'use strict';
 /* =====================================================================
- * License Server v6.0.0 — ASTRA GAME MOD EDITION
+ * License Server v6.0.1 — ASTRA GAME MOD EDITION (FULL PROXY AUTH)
  * =====================================================================
+ * - Fix: Hỗ trợ Proxy có Username/Password (Webshare, BrightData...)
+ * - Fix: Health check Proxy nhận Auth
  * - Compat 100% với v4.x
- * - Hardening v5.x (JTI cache, audit stream, fail-fast, proxy)
- * - Game Mod features v6.x: catalog, preset, inject v2, kill switch
  * ===================================================================== */
 
 const express     = require('express');
@@ -26,7 +26,7 @@ const { z }       = require('zod');
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '6.0.0';
+const VERSION  = '6.0.1';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
@@ -214,15 +214,6 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 );
 `);
 
-const TABLE_COLUMNS = {
-  keys: ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at'],
-  key_history: ['id','key','action','data','at'],
-  matches: ['id','device_id','device_name','plan','category','result','kills','deaths','assists','duration','session_id','timestamp','idempotency_key'],
-  replays: ['id','match_id','device_id','events','timestamp'],
-  configs: ['device_id','config','updated_at'],
-  features: ['device_id','feature_id','enabled','config','updated_at']
-};
-
 if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM keys').get().c === 0) {
   const ins = db.prepare(`INSERT INTO keys (key, plan, duration_days, max_changes, hard_lock, created_at)
                           VALUES (@key, @plan, @days, @max, @hard, @now)`);
@@ -274,7 +265,6 @@ const q = {
   getSticky:    db.prepare('SELECT * FROM proxy_sticky WHERE key = ?'),
   setSticky:    db.prepare('INSERT OR REPLACE INTO proxy_sticky (key, proxy_id, expires_at) VALUES (?, ?, ?)'),
 
-  // ===== GAME MOD v6 =====
   insertPreset: db.prepare(`INSERT INTO presets (id, name, description, game, mods, require_plan, created_at)
                             VALUES (@id, @name, @description, @game, @mods, @requirePlan, @createdAt)`),
   getPreset:    db.prepare('SELECT * FROM presets WHERE id = ?'),
@@ -324,11 +314,7 @@ function addHistory(key, action, data) {
  * 3. JTI CACHE
  * ===================================================================== */
 class JtiCache {
-  constructor(ttlMs = 5 * 60 * 1000) {
-    this.map = new Map();
-    this.ttl = ttlMs;
-    setInterval(() => this.sweep(), 60_000).unref();
-  }
+  constructor(ttlMs = 5 * 60 * 1000) { this.map = new Map(); this.ttl = ttlMs; setInterval(() => this.sweep(), 60_000).unref(); }
   revoke(jti, exp) { if (!jti || !exp) return; this.map.set(jti, exp * 1000); q.revokeToken.run(jti, exp); }
   isRevoked(jti) {
     if (!jti) return false;
@@ -381,17 +367,14 @@ const GAMES = {
 };
 
 const FEATURES = {
-  // core
   basic:      { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [] },
   analytics:  { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [] },
   export:     { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [] },
   priority:   { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [] },
   advanced:   { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [] },
-  // proxy
   proxy_http:   { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
   proxy_socks:  { plan: 'VIP', description: 'SOCKS5 relay',            category: 'proxy', games: [] },
   proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool',    category: 'proxy', games: [] },
-  // game mods
   speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','pubgm','codm','mlbb'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
   wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','pubgm','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
   aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','pubgm','codm','mlbb'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
@@ -496,7 +479,6 @@ const S = {
   proxyIpWhitelist: z.object({ key: keySchema, ips: z.array(z.string().max(64)).max(50) }),
   proxyStickyClear: z.object({ key: keySchema }),
 
-  // ===== v6 Game Mod =====
   presetAdd: z.object({ name: z.string().min(1).max(64), description: z.string().max(255).optional(), game: z.string().min(1).max(32), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean().default(true), config: z.record(z.any()).optional() })).min(1).max(50), requirePlan: planSchema.default('PRO') }),
   presetDelete: z.object({ id: z.string().min(1).max(64) }),
   presetApply:  z.object({ key: keySchema, presetId: z.string().min(1).max(64) }),
@@ -568,8 +550,7 @@ function checkModRateLimit(key, featureId) {
 }
 function isFeatureKilled(featureId) { return !!q.isKilled.get(featureId); }
 function signInjection(sid, deviceId, game, expiresAt) {
-  return crypto.createHmac('sha256', process.env.TOKEN_SECRET)
-    .update(`${sid}|${deviceId}|${game}|${expiresAt}`).digest('hex');
+  return crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(`${sid}|${deviceId}|${game}|${expiresAt}`).digest('hex');
 }
 
 /* =====================================================================
@@ -711,6 +692,10 @@ app.disable('x-powered-by');
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
+
+// Phục vụ file tĩnh (APP.html, admin.html)
+app.use(express.static(__dirname));
+
 const corsOptions = CORS_ORIGINS.length
   ? { origin: (o, cb) => (!o || CORS_ORIGINS.includes(o)) ? cb(null, true) : cb(new Error('CORS blocked')), credentials: true }
   : { origin: '*', methods: ['GET','POST','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Admin-Secret','X-Device-Id','Idempotency-Key'] };
@@ -764,7 +749,7 @@ function requireAuth(req, res, next) {
 }
 
 /* =====================================================================
- * 9. AUTH / KEY
+ * 9. AUTH / KEY (COMPAT)
  * ===================================================================== */
 function handleKeyAuth(req, res) {
   const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
@@ -1098,9 +1083,6 @@ app.post('/api/mod/status', keyLimiter, (req, res) => {
   res.json({ ok: true, state });
 });
 
-/* =====================================================================
- * 14.1 INJECT v2 (session one-time)
- * ===================================================================== */
 app.post('/api/inject', proxyLimiter, validate(S.injectV2), (req, res) => {
   const { key, game, mods: requestedMods, appVersion } = req.body;
   const { row, status, msg } = lookupKey(key);
@@ -1151,9 +1133,6 @@ app.post('/api/inject/redeem', keyLimiter, validate(S.injectRedeem), (req, res) 
   res.json({ ok: true, msg: 'Đã kích hoạt', game: row.game, mods: JSON.parse(row.mods) });
 });
 
-/* =====================================================================
- * 14.2 GAME MOD PUBLIC ROUTES
- * ===================================================================== */
 app.get('/api/games', (req, res) => {
   res.json({
     ok: true,
@@ -1188,7 +1167,6 @@ app.post('/api/games/:gameId/mods', (req, res) => {
   res.json({ ok: true, game: { id: gameId, name: g.name, version: g.version, enabled: g.enabled }, plan: row.plan, mods });
 });
 
-// Bulk enable cho tiện
 app.post('/api/mod/bulk', proxyLimiter, validate(S.modEnableBulk), (req, res) => {
   const { key, mods } = req.body;
   const { row, status, msg } = lookupKey(key);
@@ -1214,7 +1192,6 @@ app.post('/api/mod/bulk', proxyLimiter, validate(S.modEnableBulk), (req, res) =>
   res.json({ ok: true, applied, errors });
 });
 
-// Preset apply
 app.post('/api/preset/apply', keyLimiter, validate(S.presetApply), (req, res) => {
   const { key, presetId } = req.body;
   const { row, status, msg } = lookupKey(key);
@@ -1242,7 +1219,6 @@ app.post('/api/preset/apply', keyLimiter, validate(S.presetApply), (req, res) =>
   res.json({ ok: true, preset: preset.name, applied, skipped });
 });
 
-// Announcement check
 app.post('/api/announcements', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1259,7 +1235,6 @@ app.post('/api/announcements', keyLimiter, (req, res) => {
   res.json({ ok: true, total: filtered.length, announcements: filtered.map(a => ({ id: a.id, title: a.title, body: a.body, level: a.level, createdAt: a.created_at })) });
 });
 
-// App version check
 app.post('/api/app/check', validate(S.appCheck), (req, res) => {
   const { platform, currentVersion } = req.body;
   const latest = q.getLatestVersion.get(platform);
@@ -1284,7 +1259,6 @@ app.post('/api/app/check', validate(S.appCheck), (req, res) => {
   });
 });
 
-// Crash report
 app.post('/api/crash', keyLimiter, validate(S.crash), (req, res) => {
   const { key, appVersion, game, stack, context } = req.body;
   let deviceId = null;
@@ -1302,15 +1276,11 @@ app.post('/api/crash', keyLimiter, validate(S.crash), (req, res) => {
   res.json({ ok: true, id });
 });
 
-// Kill switch status (public - client cần biết)
 app.get('/api/killswitch', (req, res) => {
   const rows = q.listKill.all();
   res.json({ ok: true, list: rows.map(r => ({ id: r.id, reason: r.reason, since: r.created_at })) });
 });
 
-/* =====================================================================
- * 14.3 CONFIG/MOD COMPAT
- * ===================================================================== */
 app.post('/api/config/save', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1564,7 +1534,6 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
   res.json({ ok: true, msg: 'Đã restore' });
 });
 
-/* ----- ADMIN PROXY ----- */
 admin.post('/proxy/add', validate(S.proxyAdd), (req, res) => {
   const b = req.body;
   const id = b.id || 'P-' + crypto.randomBytes(6).toString('hex');
@@ -1633,7 +1602,6 @@ admin.post('/proxy/usage', validate(z.object({ key: keySchema, limit: limitSchem
   res.json({ ok: true, total: rows.length, usage: rows });
 });
 
-/* ----- ADMIN GAME MOD ----- */
 admin.post('/preset/add', validate(S.presetAdd), (req, res) => {
   const b = req.body;
   const id = 'PR-' + crypto.randomBytes(6).toString('hex');
