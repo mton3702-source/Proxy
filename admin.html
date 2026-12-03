@@ -54,7 +54,13 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
     
     <!-- PAGE DASHBOARD -->
     <div id="page-dashboard" class="page active">
-        <header><div class="logo-text">ADMIN</div><button class="btn-primary" style="width:auto;padding:8px 15px;font-size:14px" onclick="loadStats()">🔄</button></header>
+        <header>
+            <div class="logo-text">ADMIN</div>
+            <div style="display:flex;gap:10px">
+                <button class="btn-primary" style="width:auto;padding:8px 15px;font-size:14px" onclick="loadStats()">🔄</button>
+                <button class="btn-primary" style="width:auto;padding:8px 15px;font-size:14px;background:var(--red);color:#fff" onclick="logout()">Thoát</button>
+            </div>
+        </header>
         <div class="content-padded">
             <h3 style="font-family:Orbitron;margin-bottom:15px;color:var(--purple)">📊 TỔNG QUAN</h3>
             <div class="stats-grid">
@@ -104,6 +110,8 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
                 <input type="text" class="form-input" id="pxHost" placeholder="Host (IP hoặc Domain)">
                 <input type="number" class="form-input" id="pxPort" placeholder="Port (VD: 8080)">
                 <select class="form-input" id="pxProto"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select>
+                <input type="text" class="form-input" id="pxUser" placeholder="Username (Nếu có)">
+                <input type="text" class="form-input" id="pxPass" placeholder="Password (Nếu có)">
                 <button class="btn-primary" style="background:var(--blue);color:#fff" onclick="addProxy()">THÊM PROXY</button>
             </div>
             <h4 style="font-family:Orbitron;margin-bottom:10px">📡 PROXY ĐANG CÓ</h4>
@@ -132,14 +140,18 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
             <div class="nav-item" onclick="navTo('dashboard', this)">📊<br>DASHBOARD</div>
             <div class="nav-item" onclick="navTo('keys', this)">🔑<br>KEYS</div>
             <div class="nav-item" onclick="navTo('proxy', this)">🌐<br>PROXY</div>
-            <div class="nav-item active" onclick="navTo('kill', this)">🚨<br>KILL</div>
+            <div class="nav-item" onclick="navTo('kill', this)">🚨<br>KILL</div>
         </div>
     </div>
 
 </div>
 
 <script>
-const SERVER_URL ='https://astra-sever.onrender.com'; // Tự động lấy domain hiện tại
+// TỰ ĐỘNG NHẬN DIỆN SERVER
+const SERVER_URL = window.location.hostname.includes('github.io') 
+    ? 'https://astra-sever.onrender.com' // ⚠️ SỬA LINK NÀY THÀNH LINK RENDER CỦA BẠN
+    : window.location.origin; 
+
 let ADMIN_SECRET = '';
 const $ = id => document.getElementById(id);
 
@@ -153,9 +165,13 @@ function toast(msg, type = 'success') {
     setTimeout(() => el.remove(), 3000);
 }
 
+// === TÍNH NĂNG LƯU ĐĂNG NHẬP ===
 function login() {
-    ADMIN_SECRET = $('adminSecret').value.trim();
-    if (!ADMIN_SECRET) return toast('Nhập mã Admin!', 'error');
+    const secret = $('adminSecret').value.trim();
+    if (!secret) return toast('Nhập mã Admin!', 'error');
+    
+    ADMIN_SECRET = secret;
+    localStorage.setItem('astra_admin_secret', ADMIN_SECRET); // Lưu vào máy
     
     $('login').style.display = 'none';
     $('app').style.display = 'block';
@@ -163,6 +179,26 @@ function login() {
     loadKeys();
     loadProxies();
 }
+
+// Tự động đăng nhập khi mở lại trang
+window.onload = () => {
+    const savedSecret = localStorage.getItem('astra_admin_secret');
+    if (savedSecret) {
+        ADMIN_SECRET = savedSecret;
+        $('login').style.display = 'none';
+        $('app').style.display = 'block';
+        loadStats();
+        loadKeys();
+        loadProxies();
+    }
+};
+
+function logout() {
+    if (!confirm('Bạn có chắc muốn đăng xuất?')) return;
+    localStorage.removeItem('astra_admin_secret'); // Xóa lưu trữ
+    location.reload(); // Tải lại trang
+}
+// ===============================
 
 function navTo(page, el) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -261,7 +297,10 @@ async function loadProxies() {
                     <div style="font-family:monospace;font-size:13px;color:var(--blue)">${p.protocol.toUpperCase()}://${p.host}:${p.port}</div>
                     <div style="font-size:11px;color:${color};margin-top:4px">${p.health.toUpperCase()} - ${p.latencyMs || '--'}ms</div>
                 </div>
-                <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--red)" onclick="deleteProxy('${p.id}')">Xóa</button>
+                <div style="display:flex;gap:5px">
+                    <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--green)" onclick="testProxy('${p.id}')">Test</button>
+                    <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--red)" onclick="deleteProxy('${p.id}')">Xóa</button>
+                </div>
             </div>`;
         }).join('');
     } catch (e) { toast(e.message, 'error'); }
@@ -272,10 +311,22 @@ async function addProxy() {
         await apiFetch('/proxy/add', {
             protocol: $('pxProto').value,
             host: $('pxHost').value,
-            port: parseInt($('pxPort').value)
+            port: parseInt($('pxPort').value),
+            username: $('pxUser').value || undefined,
+            password: $('pxPass').value || undefined
         });
         toast('Đã thêm proxy');
-        $('pxHost').value = ''; $('pxPort').value = '';
+        $('pxHost').value = ''; $('pxPort').value = ''; $('pxUser').value = ''; $('pxPass').value = '';
+        loadProxies();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function testProxy(id) {
+    toast('Đang test proxy...', 'info');
+    try {
+        const data = await apiFetch('/proxy/test', { id });
+        if (data.ok) toast(`Proxy OK (${data.latencyMs}ms)`);
+        else toast('Proxy lỗi: ' + (data.err || 'Timeout'), 'error');
         loadProxies();
     } catch (e) { toast(e.message, 'error'); }
 }
