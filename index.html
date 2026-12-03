@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v3.4</title>
+<title>ASTRA CLIENT - NOX v4.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
@@ -640,7 +640,7 @@ window.addEventListener('load', () => {
     const sk = $('skeletonHome'); if (sk) sk.style.display = 'none';
     const rh = $('realHome'); if (rh) rh.style.display = 'block';
     $('splashScreen').classList.add('hidden');
-    logEvent('info', 'Khởi động v3.4.0');
+    logEvent('info', 'Khởi động v4.0.0');
   }, 2000);
 });
 
@@ -1376,6 +1376,147 @@ document.getElementById('iccidInput')?.addEventListener('input', debounce(e => {
 document.getElementById('meidInput')?.addEventListener('input', debounce(e => { e.target.classList.toggle('invalid', e.target.value && !/^[a-fA-F0-9]{14}$/.test(e.target.value)); }));
 
 setTimeout(() => { if (Storage.get(K.key)) showQuickAction(); }, 3000);
+</script>
+<script>
+(function(){
+'use strict';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const X={get:(k,d)=>{try{const v=localStorage.getItem('astra_x_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set:(k,v)=>{try{localStorage.setItem('astra_x_'+k,JSON.stringify(v))}catch{}}};
+const q=id=>document.getElementById(id);
+
+/* 1. Sửa viewport, dvh, safe-area, cho phép zoom */
+const vp=document.querySelector('meta[name=viewport]');if(vp)vp.content='width=device-width,initial-scale=1,viewport-fit=cover';
+const st=document.createElement('style');st.textContent=`
+body{height:100dvh}.page{padding-top:env(safe-area-inset-top)}
+.bottom-nav{padding-bottom:calc(25px + env(safe-area-inset-bottom))}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#xOffline{display:none;position:fixed;top:0;left:0;right:0;background:var(--orange);color:#000;text-align:center;font-size:12px;padding:6px;z-index:100001}
+.x-ov{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100002;display:none;align-items:center;justify-content:center;padding:20px}
+.x-ov.show{display:flex}.x-ov .modal-box{transform:none}
+.x-row{display:flex;gap:6px;margin-bottom:10px}.x-row input,.x-row select{margin:0}
+.x-pal-item{display:block;width:100%;text-align:left;margin-top:6px}`;
+document.head.appendChild(st);
+
+/* 2. Sửa icon mặt trời bị thiếu tia */
+window.updateThemeIcon=function(){const el=q('iconThemeBtn');if(!el)return;
+ el.innerHTML=AppState.theme==='light'?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>':ICONS.iconThemeBtn};
+updateThemeIcon();
+
+/* 3. Nút DÁN đọc clipboard thật */
+window.pasteKey=async function(){try{q('keyInput').value=(await navigator.clipboard.readText()).trim();playSound('click')}catch{toast('Trình duyệt chặn clipboard, hãy dán thủ công','warn')}};
+const ki=q('keyInput');if(ki)ki.addEventListener('input',()=>{ki.value=ki.value.toUpperCase().replace(/\s/g,'')});
+
+/* 4. Escape dữ liệu server (chống XSS): admin, bảng xếp hạng, thông tin thiết bị */
+let aKeys=[];
+window.adminListKeys=async function(){
+ try{const d=await(await fetch(SERVER_URL+'/api/admin/list-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminSecret:_adminSecret,filter:q('listFilter').value})})).json();
+  if(!d.ok){toast(d.msg,'error');return}aKeys=d.keys||[];renderAdminKeys()}catch{toast('Lỗi list','error')}};
+function renderAdminKeys(){const f=(q('xAdminQ')?.value||'').toLowerCase(),c=q('adminKeyList');
+ const rows=aKeys.filter(k=>!f||`${k.key} ${k.deviceName||''} ${k.plan}`.toLowerCase().includes(f));
+ if(!rows.length){c.innerHTML='<p class="text-gray" style="text-align:center;padding:20px">Không có</p>';return}
+ c.innerHTML=rows.map(k=>{const kk=esc(k.key);return `<div style="background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-family:monospace;font-size:12px;color:var(--blue);font-weight:bold">${kk}</span><span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${k.plan==='VIP'?'rgba(138,43,226,.2)':k.plan==='PRO'?'rgba(74,124,255,.2)':'rgba(76,175,80,.2)'}">${esc(k.plan)}</span></div><div style="font-size:11px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap"><span>${k.used?'✅ Đã dùng':'⭕ Chưa'}</span><span>${k.bound?'📱 '+esc(k.deviceName):'📵 Chưa bind'}</span>${k.hardLock?'<span style="color:var(--orange)">🔒</span>':''}${k.remainDays!==null&&k.remainDays!==undefined?`<span>⏱ ${esc(k.remainDays)}d</span>`:''}</div><div style="margin-top:8px;display:flex;gap:6px"><button data-xa="copy" data-k="${kk}" style="flex:1;padding:6px;font-size:11px;background:var(--blue);color:#fff;border:none;border-radius:6px;cursor:pointer">📋</button>${k.bound?`<button data-xa="unbind" data-k="${kk}" style="flex:1;padding:6px;font-size:11px;background:var(--orange);color:#fff;border:none;border-radius:6px;cursor:pointer">🔓</button>`:''}<button data-xa="del" data-k="${kk}" style="flex:1;padding:6px;font-size:11px;background:var(--red);color:#fff;border:none;border-radius:6px;cursor:pointer">🗑</button></div></div>`}).join('')}
+q('adminKeyList').addEventListener('click',e=>{const b=e.target.closest('[data-xa]');if(!b)return;const k=b.dataset.k;
+ if(b.dataset.xa==='copy')adminCopy(k);else if(b.dataset.xa==='unbind')adminUnbind(k);else adminDelete(k)});
+window.showLeaderboard=async function(){
+ try{const d=await(await fetch(SERVER_URL+'/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({metric:'kills',period:'all',limit:20})})).json();
+  if(!d.ok)return toast('Lỗi','error');const s=q('bottomSheet');
+  s.innerHTML=`<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">🏆 LEADERBOARD</h3>${d.leaderboard.length?d.leaderboard.map(r=>`<div class="leaderboard-row"><div class="rank-badge ${r.rank===1?'gold':r.rank===2?'silver':r.rank===3?'bronze':''}">${esc(r.rank)}</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${esc(r.deviceName||'Unknown')}</div><div style="font-size:10px;color:var(--muted)">${esc(r.plan)} • ${esc(r.matches)} trận • K/D ${esc(r.kd)}</div></div><div style="font-family:Orbitron;color:var(--blue);font-size:16px">${esc(r.kills)}</div></div>`).join(''):'<p class="text-gray" style="text-align:center;padding:20px">Chưa có dữ liệu</p>'}<button class="modal-btn secondary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+  s.classList.add('show')}catch{toast('Lỗi kết nối','error')}};
+const _ski=window.showKeyInfo;
+window.showKeyInfo=async function(){const key=Storage.get(K.key,'');if(!key)return;
+ try{const d=await(await fetch(SERVER_URL+'/api/device-info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})).json();
+  if(!d.bound)return showModal('Chưa bind','Key chưa liên kết','OK');const s=q('bottomSheet');
+  s.innerHTML=`<div class="sheet-handle"></div><h3 style="font-family:Orbitron;margin-bottom:15px">📱 THÔNG TIN</h3><div style="background:var(--panel2);padding:15px;border-radius:10px;font-size:13px;line-height:2"><p><b>Device ID:</b> <span style="font-family:monospace;color:var(--blue)">${esc(d.deviceId)}</span></p><p><b>Tên:</b> ${esc(d.deviceName)}</p><p><b>ICCID:</b> ${esc(d.iccidMasked)}</p><p><b>MEID:</b> ${esc(d.meidMasked)}</p><p><b>Đăng ký:</b> ${esc(new Date(d.registeredAt).toLocaleString('vi-VN'))}</p><p><b>Đổi:</b> ${esc(d.changeCount)}/${esc(d.maxChanges)} (còn ${esc(d.remainChanges)})</p><p><b>HardLock:</b> ${d.hardLock?'🔒 Có':'🔓 Không'}</p></div><button class="modal-btn primary" style="margin-top:15px;width:100%" onclick="closeSheet()">Đóng</button>`;
+  s.classList.add('show')}catch{toast('Lỗi','error')}};
+const _logRender=window.renderLogs;
+window.renderLogs=function(){const el=q('logConsole');if(!el)return;const f=(q('xLogQ')?.value||'').toLowerCase(),lv=q('xLogLvl')?.value||'';
+ const rows=Storage.getJSON(K.log,[]).filter(l=>(!lv||l.level===lv)&&l.msg.toLowerCase().includes(f));
+ el.innerHTML=rows.length?rows.map(l=>{const d=new Date(l.t),t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');return `<div class="log-line log-${esc(l.level)}"><span class="log-time">${t}</span>${esc(l.msg)}</div>`}).join(''):'<div class="log-line"><span class="log-time">--:--</span> Chưa có</div>'};
+
+/* 5. Thông báo hết hạn: sửa lỗi setTimeout tràn số + dùng Notification khi được cấp quyền */
+let expT;window.scheduleExpiryNotification=function(){clearTimeout(expT);const exp=parseInt(Storage.get(K.keyExpire,'0'))||0,r=exp-Date.now()-864e5;
+ if(r>0&&r<2147483647)expT=setTimeout(()=>{toast('⚠️ Key sắp hết hạn 24h!','warn',8000);try{if(Notification.permission==='granted')new Notification('ASTRA',{body:'Key sắp hết hạn trong 24h'})}catch{}},r)};
+
+/* 6. Banner offline + bắt lỗi toàn cục */
+const off=document.createElement('div');off.id='xOffline';off.textContent='Mất kết nối mạng';document.body.appendChild(off);
+const net=()=>off.style.display=navigator.onLine?'none':'block';addEventListener('online',()=>{net();toast('Đã có mạng','success');fetchServerStatus(true)});addEventListener('offline',net);net();
+addEventListener('error',e=>logEvent('error',e.message));addEventListener('unhandledrejection',e=>logEvent('error',(e.reason&&e.reason.message)||String(e.reason)));
+
+/* 7. Khóa PIN (SHA-256) + tự khóa khi không dùng */
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('astra:'+s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const lock=document.createElement('div');lock.className='x-ov';lock.innerHTML='<div class="modal-box"><div class="modal-title">ỨNG DỤNG ĐÃ KHÓA</div><input id="xPin" type="password" inputmode="numeric" maxlength="8" class="form-input" placeholder="Nhập PIN" autocomplete="off"><button class="modal-btn primary" id="xUnlock" style="width:100%">Mở khóa</button></div>';document.body.appendChild(lock);
+const lockNow=()=>{if(X.get('pin')&&(parseInt(Storage.get(K.keyExpire,'0'))||0)>Date.now()){q('xPin').value='';lock.classList.add('show');q('xPin').focus()}};
+q('xUnlock').onclick=async()=>{if(await sha(q('xPin').value)===X.get('pin')){lock.classList.remove('show')}else{toast('Sai PIN','error');playSound('error')}};
+q('xPin').addEventListener('keydown',e=>{if(e.key==='Enter')q('xUnlock').click()});
+let idle=Date.now();['click','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>idle=Date.now(),{passive:true}));
+setInterval(()=>{if(Date.now()-idle>12e4&&!lock.classList.contains('show'))lockNow()},10000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)window._xh=Date.now();else if(window._xh&&Date.now()-window._xh>3e4)lockNow()});
+
+/* 8. Ngôn ngữ VI/EN thật sự (dịch các nhãn chính) */
+const EN={'KHÔNG TÀI KHOẢN. KHÔNG MẬT KHẨU. CHỈ KEY.':'NO ACCOUNT. NO PASSWORD. JUST A KEY.','KEY TRUY CẬP':'ACCESS KEY','DÁN':'PASTE','MỞ KHÓA':'UNLOCK','Chưa có key? Liên hệ admin.':'No key? Contact admin.','Chọn hành động':'Choose an action','THỐNG KÊ PHIÊN':'SESSION STATS','Còn lại':'Remaining','HOẠT ĐỘNG':'ACTIVITY','Tổng Inject':'Total inject','Chuỗi ngày':'Day streak','Game chính':'Top game','Thiết bị':'Device','GIỜ CHƠI (24H)':'PLAY HOURS (24H)','Tổng trận':'Matches','CÀI ĐẶT':'SETTINGS','NHẬT KÝ':'LOG','THIẾT BỊ':'DEVICE','XÁC NHẬN':'CONFIRM','ĐỔI THIẾT BỊ':'CHANGE DEVICE','CHỌN GAME':'SELECT GAME','ĐĂNG XUẤT':'LOG OUT','TÙY CHỌN':'OPTIONS','Âm thanh':'Sound','Rung':'Haptics','Giao diện sáng':'Light theme','HỦY':'CANCEL','ĐỒNG BỘ':'SYNC','Hướng dẫn':'Guide','Đóng':'Close','Hủy':'Cancel','Đồng ý':'OK'};
+const VI={};Object.keys(EN).forEach(k=>VI[EN[k]]=k);
+function trNodes(map){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const t=n.nodeValue.trim();if(map[t]&&!n.parentElement.closest('script,style'))n.nodeValue=n.nodeValue.replace(t,map[t])}}
+let lang=X.get('lang','vi');const setLang=l=>{lang=l;X.set('lang',l);q('langLabel')&&(q('langLabel').textContent=l.toUpperCase());document.documentElement.lang=l;trNodes(l==='en'?EN:VI)};
+window.toggleLang=function(){playSound('click');haptic(HAPTIC.tap);setLang(lang==='vi'?'en':'vi')};
+if(lang==='en')setLang('en');
+
+/* 9. Thẻ "Hoạt động 7 ngày" ở trang chủ (giữ nguyên các thẻ cũ) */
+const home=q('realHome'),anchor=home&&home.querySelector('.status-bar');
+if(anchor){const c=document.createElement('div');c.className='nox-card';c.innerHTML='<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:10px">BIỂU ĐỒ 7 NGÀY</h4><canvas id="xChart" width="560" height="140" style="width:100%;height:auto" role="img" aria-label="Hoạt động 7 ngày"></canvas>';anchor.before(c)}
+function drawChart(){const c=q('xChart');if(!c)return;const x=c.getContext('2d'),days=Array(7).fill(0),now=new Date();now.setHours(0,0,0,0);
+ Storage.getJSON(K.injectLog,[]).forEach(e=>{const i=6-Math.floor((now-new Date(e.t).setHours(0,0,0,0))/864e5);if(i>=0&&i<7)days[i]++});
+ const cs=getComputedStyle(document.body),max=Math.max(...days,1),w=c.width/7;x.clearRect(0,0,c.width,c.height);x.font='12px sans-serif';x.textAlign='center';
+ days.forEach((v,i)=>{const h=v/max*90;x.fillStyle=cs.getPropertyValue('--blue');x.fillRect(i*w+14,110-h,w-28,Math.max(h,2));x.fillStyle=cs.getPropertyValue('--muted');x.fillText(v,i*w+w/2,104-h);const d=new Date(now);d.setDate(d.getDate()-(6-i));x.fillText(d.getDate()+'/'+(d.getMonth()+1),i*w+w/2,130)})}
+const _ua=window.updateAnalytics;window.updateAnalytics=function(){_ua();drawChart()};drawChart();
+
+/* 10. Nhật ký: lọc, tìm, xóa */
+const lc=q('logConsole');if(lc){const b=document.createElement('div');b.className='x-row';b.innerHTML='<input id="xLogQ" class="form-input" placeholder="Tìm..." style="text-align:left"><select id="xLogLvl" class="form-input" style="width:110px"><option value="">Tất cả</option><option>info</option><option>warn</option><option>error</option></select><button id="xLogClr" class="btn-header" aria-label="Xóa log">🗑</button>';lc.before(b);
+ q('xLogQ').oninput=renderLogs;q('xLogLvl').onchange=renderLogs;q('xLogClr').onclick=()=>{Storage.remove(K.log);renderLogs()}}
+
+/* 11. Admin: tìm kiếm + xuất CSV */
+const al=q('adminKeyList');if(al){const b=document.createElement('div');b.className='x-row';b.innerHTML='<input id="xAdminQ" class="form-input" placeholder="Tìm key / thiết bị..." style="text-align:left"><button id="xCsv" class="btn-header">CSV</button>';al.before(b);
+ q('xAdminQ').oninput=renderAdminKeys;
+ q('xCsv').onclick=()=>{const c=v=>`"${String(v??'').replace(/"/g,'""')}"`;const csv=['key,plan,bound,device,hardLock,remainDays',...aKeys.map(k=>[k.key,k.plan,k.bound,k.deviceName,k.hardLock,k.remainDays].map(c).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='keys.csv';a.click();URL.revokeObjectURL(a.href)}}
+
+/* 12. Cài đặt nâng cao: theme tự động, màu chủ đạo, PIN, thông báo, chẩn đoán, export/import đầy đủ */
+const sp=q('page6')?.querySelector('.content-padded'),logoutBtn=sp&&[...sp.querySelectorAll('button')].find(b=>/ĐĂNG XUẤT|LOG OUT/.test(b.textContent));
+if(sp&&logoutBtn){const c=document.createElement('div');c.className='nox-card';c.style.marginTop='20px';c.innerHTML=`<h4 style="font-family:Orbitron;font-size:13px;color:var(--muted);margin-bottom:12px">NÂNG CAO</h4>
+<div class="toggle-row" style="margin-bottom:12px"><h4 style="font-size:14px">Theo giao diện hệ thống</h4><label class="switch"><input type="checkbox" id="xAuto"><span class="slider"></span></label></div>
+<div class="toggle-row" style="margin-bottom:12px"><h4 style="font-size:14px">Màu chủ đạo</h4><input type="color" id="xAccent" aria-label="Màu chủ đạo"></div>
+<div class="toggle-row" style="margin-bottom:12px"><h4 style="font-size:14px">Khóa PIN</h4><button class="btn-header" id="xPinBtn"></button></div>
+<div class="toggle-row" style="margin-bottom:12px"><h4 style="font-size:14px">Nhắc hết hạn</h4><button class="btn-header" id="xNotif">Bật</button></div>
+<button class="btn-primary" id="xDiag" style="clip-path:none;border-radius:10px;font-size:13px;padding:12px;background:var(--panel2);color:var(--text)">CHẨN ĐOÁN KẾT NỐI</button>
+<pre id="xDiagOut" class="log-console" style="display:none"></pre>
+<div style="display:flex;gap:10px;margin-top:12px"><button class="btn-primary" id="xExp" style="clip-path:none;border-radius:10px;font-size:12px;padding:12px;background:var(--panel2);color:var(--text)">XUẤT ĐẦY ĐỦ</button><button class="btn-primary" id="xImp" style="clip-path:none;border-radius:10px;font-size:12px;padding:12px;background:var(--panel2);color:var(--text)">NHẬP ĐẦY ĐỦ</button></div><input type="file" id="xImpFile" accept="application/json" hidden>`;
+ logoutBtn.before(c);
+ const accent=X.get('accent','#4a7cff'),applyAccent=()=>document.documentElement.style.setProperty('--blue',X.get('accent','#4a7cff'));q('xAccent').value=accent;applyAccent();
+ q('xAccent').oninput=e=>{X.set('accent',e.target.value);applyAccent()};
+ const sysApply=()=>{if(X.get('auto',false)){const l=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark';AppState.theme=l;document.body.setAttribute('data-theme',l);updateThemeIcon()}};
+ q('xAuto').checked=X.get('auto',false);q('xAuto').onchange=e=>{X.set('auto',e.target.checked);sysApply()};sysApply();matchMedia('(prefers-color-scheme:light)').addEventListener?.('change',sysApply);
+ const pinLbl=()=>q('xPinBtn').textContent=X.get('pin')?'Tắt PIN':'Đặt PIN';pinLbl();
+ q('xPinBtn').onclick=()=>{if(X.get('pin')){X.set('pin',null);pinLbl();toast('Đã tắt PIN','info');return}const p=prompt('Nhập PIN 4–8 chữ số:');if(p===null)return;if(!/^\d{4,8}$/.test(p)){toast('PIN phải 4–8 chữ số','error');return}sha(p).then(h=>{X.set('pin',h);pinLbl();toast('Đã đặt PIN','success')})};
+ q('xNotif').onclick=async()=>{if(!('Notification' in window))return toast('Không hỗ trợ','warn');if(await Notification.requestPermission()==='granted'){toast('Đã bật nhắc hết hạn','success');scheduleExpiryNotification()}};
+ q('xDiag').onclick=async()=>{const o=q('xDiagOut');o.style.display='block';o.textContent='Đang đo...';const t=performance.now();let ok=true;try{await fetch(SERVER_URL+'/api/status',{cache:'no-store'})}catch{ok=false}
+  o.textContent=`server: ${ok?'ONLINE':'OFFLINE'}\n/api/status: ${Math.round(performance.now()-t)}ms\nmạng: ${navigator.onLine}\nlocalStorage: ${Math.round(JSON.stringify(localStorage).length/1024)}KB\nHWID: ${AppState.deviceId.slice(0,10)}...`};
+ q('xExp').onclick=()=>{const d={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^astra_/.test(k)&&!['astra_key','astra_key_expire','astra_x_pin','astra_last_payload'].includes(k))d[k]=localStorage.getItem(k)}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:AppState.version,data:d},null,2)],{type:'application/json'}));a.download='astra-full-config.json';a.click();URL.revokeObjectURL(a.href);toast('Đã xuất','success')};
+ q('xImp').onclick=()=>q('xImpFile').click();
+ q('xImpFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);Object.entries(j.data||{}).forEach(([k,v])=>{if(/^astra_/.test(k)&&typeof v==='string')localStorage.setItem(k,v)});toast('Đã nhập, đang tải lại','success');setTimeout(()=>location.reload(),700)}catch{toast('File lỗi','error')}};r.readAsText(f);e.target.value=''}}
+
+/* 13. Bảng lệnh Ctrl+K */
+const pal=document.createElement('div');pal.className='x-ov';pal.innerHTML='<div class="modal-box"><input id="xPalIn" class="form-input" placeholder="Gõ để chuyển trang..." aria-label="Lệnh"><div id="xPalList"></div></div>';document.body.appendChild(pal);
+const CMDS=[['Trang chủ','page2'],['Patch','page4'],['Nhật ký','page7'],['Cài đặt','page6'],['Thiết bị','page3']];
+const palR=()=>{const f=q('xPalIn').value.toLowerCase();q('xPalList').innerHTML=CMDS.filter(c=>c[0].toLowerCase().includes(f)).map(c=>`<button class="modal-btn secondary x-pal-item" data-pg="${c[1]}">${esc(c[0])}</button>`).join('')};
+q('xPalIn').oninput=palR;q('xPalList').onclick=e=>{const b=e.target.closest('[data-pg]');if(b){pal.classList.remove('show');navTo(b.dataset.pg)}};
+pal.onclick=e=>{if(e.target===pal)pal.classList.remove('show')};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='k'&&(parseInt(Storage.get(K.keyExpire,'0'))||0)>Date.now()){e.preventDefault();pal.classList.add('show');q('xPalIn').value='';palR();q('xPalIn').focus()}if(e.key==='Escape')pal.classList.remove('show')});
+
+/* 14. Giới hạn thử key lưu bền (không reset khi tải lại trang) */
+try{const t=JSON.parse(localStorage.getItem('astra_x_tries')||'[]').filter(x=>Date.now()-x<6e4);AppState.keyCheckAttempts=t}catch{}
+setInterval(()=>{try{localStorage.setItem('astra_x_tries',JSON.stringify(AppState.keyCheckAttempts))}catch{}},2000);
+
+lockNow();logEvent('info','Add-on v4.0 đã nạp');
+})();
 </script>
 </body>
 </html>
