@@ -1,10 +1,9 @@
 'use strict';
 /* =====================================================================
- * License Server v6.0.1 — ASTRA GAME MOD EDITION (FULL PROXY AUTH)
+ * License Server v6.0.0 — ASTRA GAME MOD EDITION (FULL COMPAT)
  * =====================================================================
- * - Fix: Hỗ trợ Proxy có Username/Password (Webshare, BrightData...)
- * - Fix: Health check Proxy nhận Auth
- * - Compat 100% với v4.x
+ * - Fix: Nhận diện đúng package name của game (com.garena.game.kgvn)
+ * - Fix: Hỗ trợ Proxy có Username/Password (Webshare)
  * ===================================================================== */
 
 const express     = require('express');
@@ -26,7 +25,7 @@ const { z }       = require('zod');
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '6.0.1';
+const VERSION  = '6.0.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
@@ -357,13 +356,17 @@ function auditLog(action, data) {
  * ===================================================================== */
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
 
+// SỬA LỖI TẠI ĐÂY: Thêm mã package name của App để Server nhận diện đúng
 const GAMES = {
-  freefire: { name: 'Free Fire',      version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
-  pubgm:    { name: 'PUBG Mobile',    version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
-  codm:     { name: 'COD Mobile',     version: '1.0.45',  minAppVersion: '1.0.0', enabled: true },
-  mlbb:     { name: 'Mobile Legends', version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
-  lolm:     { name: 'LoL: Wild Rift', version: '5.0.0',   minAppVersion: '1.0.0', enabled: true },
-  genshin:  { name: 'Genshin Impact', version: '4.6.0',   minAppVersion: '1.0.0', enabled: false }
+  freefire:               { name: 'Free Fire',            version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
+  'com.garena.game.kgvn': { name: 'Free Fire VN (Garena)', version: '1.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
+  'com.dts.freefireth':   { name: 'Free Fire MAX',        version: '2.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
+  pubgm:                  { name: 'PUBG Mobile',          version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
+  'com.tencent.ig':       { name: 'PUBG Mobile (Tencent)',version: '3.2.0',   minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
+  codm:                   { name: 'COD Mobile',           version: '1.0.45',  minAppVersion: '1.0.0', enabled: true },
+  mlbb:                   { name: 'Mobile Legends',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
+  'com.mobile.legends':   { name: 'MLBB (Moonton)',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
+  lolm:                   { name: 'LoL: Wild Rift',       version: '5.0.0',   minAppVersion: '1.0.0', enabled: true }
 };
 
 const FEATURES = {
@@ -375,18 +378,19 @@ const FEATURES = {
   proxy_http:   { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
   proxy_socks:  { plan: 'VIP', description: 'SOCKS5 relay',            category: 'proxy', games: [] },
   proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool',    category: 'proxy', games: [] },
-  speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','pubgm','codm','mlbb'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
-  wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','pubgm','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
-  aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','pubgm','codm','mlbb'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
-  norecoil:    { plan: 'PRO',  description: 'No Recoil', category: 'combat', games: ['freefire','pubgm','codm'], configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } } },
-  magicbullet: { plan: 'VIP',  description: 'Magic Bullet', category: 'combat', games: ['freefire','pubgm','codm'], configSchema: {} },
-  fly:         { plan: 'VIP',  description: 'Fly Hack', category: 'movement', games: ['freefire','pubgm','codm'], configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } } },
-  antiban:     { plan: 'PRO',  description: 'Anti-Ban', category: 'security', games: ['freefire','pubgm','codm','mlbb','lolm'], configSchema: { aggressive: { type: 'boolean', default: true } } },
-  esp:         { plan: 'PRO',  description: 'ESP / Xuyên thấu', category: 'visual', games: ['freefire','pubgm','codm','mlbb'], configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } } },
-  fastfire:    { plan: 'PRO',  description: 'Fast Fire Rate', category: 'combat', games: ['freefire','pubgm','codm'], configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } } },
-  zoom:        { plan: 'FREE', description: 'Zoom Xa', category: 'visual', games: ['freefire','pubgm','codm','mlbb','lolm'], configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } } },
-  radar:       { plan: 'VIP',  description: 'Radar Mini-map', category: 'visual', games: ['freefire','pubgm','codm'], configSchema: { showEnemy: { type: 'boolean', default: true } } },
-  unlockall:   { plan: 'VIP',  description: 'Unlock All Skin', category: 'cosmetic', games: ['freefire','mlbb','lolm'], configSchema: { allSkins: { type: 'boolean', default: true } } }
+  // Cập nhật danh sách games cho từng Mod để bao gồm cả mã App gửi lên
+  speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
+  wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
+  aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
+  norecoil:    { plan: 'PRO',  description: 'No Recoil', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } } },
+  magicbullet: { plan: 'VIP',  description: 'Magic Bullet', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: {} },
+  fly:         { plan: 'VIP',  description: 'Fly Hack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } } },
+  antiban:     { plan: 'PRO',  description: 'Anti-Ban', category: 'security', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { aggressive: { type: 'boolean', default: true } } },
+  esp:         { plan: 'PRO',  description: 'ESP / Xuyên thấu', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } } },
+  fastfire:    { plan: 'PRO',  description: 'Fast Fire Rate', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } } },
+  zoom:        { plan: 'FREE', description: 'Zoom Xa', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } } },
+  radar:       { plan: 'VIP',  description: 'Radar Mini-map', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { showEnemy: { type: 'boolean', default: true } } },
+  unlockall:   { plan: 'VIP',  description: 'Unlock All Skin', category: 'cosmetic', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','mlbb','com.mobile.legends','lolm'], configSchema: { allSkins: { type: 'boolean', default: true } } }
 };
 
 const MODS_BY_GAME = {};
@@ -693,7 +697,6 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 
-// Phục vụ file tĩnh (APP.html, admin.html)
 app.use(express.static(__dirname));
 
 const corsOptions = CORS_ORIGINS.length
