@@ -1,56 +1,331 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASTRA ADMIN DASHBOARD</title>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #0a0a0e;
-            --panel: #12121a;
-            --border: #2a2a3a;
-            --accent: #00ffcc;
-            --accent-hover: #00ccaa;
-            --text: #e0e0e0;
-            --text-muted: #888;
-            --danger: #ff3366;
-            --success: #00cc66;
-            --warning: #ffaa00;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
-        body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; }
-        
-        /* Login Screen */
-        #login-screen { position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; justify-content: center; align-items: center; flex-direction: column; }
-        .login-box { background: var(--panel); padding: 40px; border-radius: 12px; border: 1px solid var(--border); width: 100%; max-width: 400px; box-shadow: 0 0 20px rgba(0, 255, 204, 0.1); }
-        .login-box h1 { font-family: 'Orbitron', sans-serif; color: var(--accent); text-align: center; margin-bottom: 20px; font-size: 24px; }
-        input[type="password"], input[type="text"], input[type="number"] {
-            width: 100%; padding: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
-            border-radius: 6px; margin-bottom: 15px; outline: none; transition: 0.2s;
-        }
-        input:focus { border-color: var(--accent); }
-        button {
-            background: var(--accent); color: #000; border: none; padding: 12px 20px; border-radius: 6px;
-            font-weight: 600; cursor: pointer; transition: 0.2s; width: 100%;
-        }
-        button:hover { background: var(--accent-hover); }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#050505">
+<title>ASTRA ADMIN - CONTROL PANEL</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#050505;--panel:#111;--panel2:#1a1a1a;--text:#fff;--muted:#888;--border:#333;--blue:#4a7cff;--purple:#8a2be2;--green:#4CAF50;--red:#f44336;--orange:#ff9800;--glow:0 0 20px rgba(74,124,255,.3)}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Roboto',sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);overflow:hidden;height:100dvh;width:100vw}
+input,button,select{font-family:inherit}
+.page{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:1;overflow-y:auto;padding-top:env(safe-area-inset-top)}
+.page.active{display:flex;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border-bottom:1px solid var(--border);background:var(--bg);position:sticky;top:0;z-index:100}
+.logo-text{font-family:'Orbitron';font-weight:900;font-size:20px;letter-spacing:1px;color:var(--red)}
+.content-padded{padding:20px;flex:1;padding-bottom:100px}
+.nox-card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:20px}
+.form-input{width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);padding:16px;border-radius:10px;margin-bottom:15px;font-size:15px;outline:none;transition:.2s}
+.form-input:focus{border-color:var(--blue);box-shadow:var(--glow)}
+.btn-primary{width:100%;background:#e0e0e0;color:#050505;border:none;padding:18px;font-family:'Orbitron';font-size:18px;font-weight:900;cursor:pointer;border-radius:12px;transition:.2s}
+.btn-primary:active{transform:scale(.98)}
+.bottom-nav{position:fixed;bottom:0;left:0;width:100%;background:var(--panel);display:flex;justify-content:space-around;padding:15px 10px calc(25px + env(safe-area-inset-bottom));border-top:1px solid var(--border);z-index:100}
+.nav-item{display:flex;flex-direction:column;align-items:center;color:var(--muted);font-size:11px;gap:6px;cursor:pointer;transition:.2s}
+.nav-item.active{color:var(--blue)}
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}
+.stat-card{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
+.stat-value{font-family:'Orbitron';font-size:22px;font-weight:bold;color:var(--blue)}
+.stat-label{font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px}
+#toastContainer{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;flex-direction:column;gap:10px;width:90%;max-width:400px;pointer-events:none}
+.toast{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:toastIn .4s ease;pointer-events:auto;font-size:14px}
+@keyframes toastIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+.key-item{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px}
+.login-screen{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;justify-content:center;align-items:center;flex-direction:column;padding:20px}
+</style>
+</head>
+<body>
 
-        /* Main App */
-        #app { display: none; width: 100%; flex-direction: row; }
-        .sidebar { width: 250px; background: var(--panel); border-right: 1px solid var(--border); padding: 20px 0; }
-        .sidebar h2 { font-family: 'Orbitron', sans-serif; color: var(--accent); text-align: center; margin-bottom: 30px; font-size: 18px; }
-        .nav-item { padding: 15px 20px; cursor: pointer; color: var(--text-muted); transition: 0.2s; border-left: 3px solid transparent; }
-        .nav-item:hover, .nav-item.active { background: rgba(0, 255, 204, 0.05); color: var(--accent); border-left-color: var(--accent); }
+<div id="toastContainer"></div>
+
+<!-- LOGIN -->
+<div id="login" class="login-screen">
+    <div class="nox-card" style="width:100%;max-width:400px">
+        <h2 style="font-family:Orbitron;color:var(--red);text-align:center;margin-bottom:20px">ADMIN LOGIN</h2>
+        <input type="password" class="form-input" id="adminSecret" placeholder="Nhập ADMIN_SECRET...">
+        <button class="btn-primary" style="background:var(--red);color:#fff" onclick="login()">ĐĂNG NHẬP</button>
+    </div>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none;height:100%">
+    
+    <!-- PAGE DASHBOARD -->
+    <div id="page-dashboard" class="page active">
+        <header><div class="logo-text">ADMIN</div><button class="btn-primary" style="width:auto;padding:8px 15px;font-size:14px" onclick="loadStats()">🔄</button></header>
+        <div class="content-padded">
+            <h3 style="font-family:Orbitron;margin-bottom:15px;color:var(--purple)">📊 TỔNG QUAN</h3>
+            <div class="stats-grid">
+                <div class="stat-card"><div class="stat-value" id="stTotal">-</div><div class="stat-label">Tổng Key</div></div>
+                <div class="stat-card"><div class="stat-value" id="stActive" style="color:var(--green)">-</div><div class="stat-label">Active</div></div>
+                <div class="stat-card"><div class="stat-value" id="stBound" style="color:var(--blue)">-</div><div class="stat-label">Đã Bind</div></div>
+                <div class="stat-card"><div class="stat-value" id="stUptime" style="color:var(--orange)">-</div><div class="stat-label">Uptime</div></div>
+            </div>
+        </div>
+        <div class="bottom-nav">
+            <div class="nav-item active" onclick="navTo('dashboard', this)">📊<br>DASHBOARD</div>
+            <div class="nav-item" onclick="navTo('keys', this)">🔑<br>KEYS</div>
+            <div class="nav-item" onclick="navTo('proxy', this)">🌐<br>PROXY</div>
+            <div class="nav-item" onclick="navTo('kill', this)">🚨<br>KILL</div>
+        </div>
+    </div>
+
+    <!-- PAGE KEYS -->
+    <div id="page-keys" class="page">
+        <header><div class="logo-text">QUẢN LÝ KEY</div></header>
+        <div class="content-padded">
+            <div class="nox-card">
+                <h4 style="font-family:Orbitron;margin-bottom:10px">🔑 TẠO KEY MỚI</h4>
+                <input type="number" class="form-input" id="genCount" placeholder="Số lượng (VD: 10)" value="10">
+                <select class="form-input" id="genPlan"><option value="VIP">Gói VIP</option><option value="PRO">Gói PRO</option><option value="FREE">Gói FREE</option></select>
+                <input type="number" class="form-input" id="genDays" placeholder="Số ngày (VD: 30)" value="30">
+                <button class="btn-primary" style="background:var(--green);color:#fff" onclick="genKeys()">TẠO KEY</button>
+                <div id="genResult" style="margin-top:15px;background:#000;padding:10px;border-radius:8px;font-family:monospace;font-size:11px;color:#0f0;max-height:150px;overflow-y:auto;display:none"></div>
+            </div>
+            <h4 style="font-family:Orbitron;margin-bottom:10px">📋 DANH SÁCH KEY</h4>
+            <div id="keyList"><div style="text-align:center;color:var(--muted)">Đang tải...</div></div>
+        </div>
+        <div class="bottom-nav">
+            <div class="nav-item" onclick="navTo('dashboard', this)">📊<br>DASHBOARD</div>
+            <div class="nav-item active" onclick="navTo('keys', this)">🔑<br>KEYS</div>
+            <div class="nav-item" onclick="navTo('proxy', this)">🌐<br>PROXY</div>
+            <div class="nav-item" onclick="navTo('kill', this)">🚨<br>KILL</div>
+        </div>
+    </div>
+
+    <!-- PAGE PROXY -->
+    <div id="page-proxy" class="page">
+        <header><div class="logo-text">QUẢN LÝ PROXY</div></header>
+        <div class="content-padded">
+            <div class="nox-card">
+                <h4 style="font-family:Orbitron;margin-bottom:10px">🌐 THÊM PROXY</h4>
+                <input type="text" class="form-input" id="pxHost" placeholder="Host (IP hoặc Domain)">
+                <input type="number" class="form-input" id="pxPort" placeholder="Port (VD: 8080)">
+                <select class="form-input" id="pxProto"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select>
+                <button class="btn-primary" style="background:var(--blue);color:#fff" onclick="addProxy()">THÊM PROXY</button>
+            </div>
+            <h4 style="font-family:Orbitron;margin-bottom:10px">📡 PROXY ĐANG CÓ</h4>
+            <div id="proxyList"><div style="text-align:center;color:var(--muted)">Đang tải...</div></div>
+        </div>
+        <div class="bottom-nav">
+            <div class="nav-item" onclick="navTo('dashboard', this)">📊<br>DASHBOARD</div>
+            <div class="nav-item" onclick="navTo('keys', this)">🔑<br>KEYS</div>
+            <div class="nav-item active" onclick="navTo('proxy', this)">🌐<br>PROXY</div>
+            <div class="nav-item" onclick="navTo('kill', this)">🚨<br>KILL</div>
+        </div>
+    </div>
+
+    <!-- PAGE KILL SWITCH -->
+    <div id="page-kill" class="page">
+        <header><div class="logo-text">🚨 KILL SWITCH</div></header>
+        <div class="content-padded">
+            <div class="nox-card" style="border-color:var(--red)">
+                <h4 style="font-family:Orbitron;margin-bottom:10px;color:var(--red)">TẮT MOD KHẨN CẤP</h4>
+                <input type="text" class="form-input" id="killId" placeholder="Tên Mod (vd: aimbot) hoặc ALL">
+                <button class="btn-primary" style="background:var(--red);color:#fff" onclick="killSwitchOn()">KÍCH HOẠT</button>
+            </div>
+            <div id="killList"></div>
+        </div>
+        <div class="bottom-nav">
+            <div class="nav-item" onclick="navTo('dashboard', this)">📊<br>DASHBOARD</div>
+            <div class="nav-item" onclick="navTo('keys', this)">🔑<br>KEYS</div>
+            <div class="nav-item" onclick="navTo('proxy', this)">🌐<br>PROXY</div>
+            <div class="nav-item active" onclick="navTo('kill', this)">🚨<br>KILL</div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+const SERVER_URL = window.location.origin; // Tự động lấy domain hiện tại
+let ADMIN_SECRET = '';
+const $ = id => document.getElementById(id);
+
+function toast(msg, type = 'success') {
+    const c = $('toastContainer');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.style.borderLeft = `4px solid ${type === 'error' ? 'var(--red)' : 'var(--green)'}`;
+    el.innerText = msg;
+    c.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+}
+
+function login() {
+    ADMIN_SECRET = $('adminSecret').value.trim();
+    if (!ADMIN_SECRET) return toast('Nhập mã Admin!', 'error');
+    
+    $('login').style.display = 'none';
+    $('app').style.display = 'block';
+    loadStats();
+    loadKeys();
+    loadProxies();
+}
+
+function navTo(page, el) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    $(`page-${page}`).classList.add('active');
+    el.classList.add('active');
+    
+    if (page === 'dashboard') loadStats();
+    if (page === 'keys') loadKeys();
+    if (page === 'proxy') loadProxies();
+    if (page === 'kill') loadKillSwitch();
+}
+
+async function apiFetch(path, body = {}) {
+    const res = await fetch(`${SERVER_URL}/api/admin${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': ADMIN_SECRET },
+        body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.msg || 'Lỗi API');
+    return data;
+}
+
+// ==== DASHBOARD ====
+async function loadStats() {
+    try {
+        const data = await apiFetch('/stats');
+        $('stTotal').innerText = data.total;
+        $('stActive').innerText = data.active;
+        $('stBound').innerText = data.bound;
+        $('stUptime').innerText = Math.floor(data.uptime / 60) + 'm';
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+// ==== KEYS ====
+async function genKeys() {
+    try {
+        const data = await apiFetch('/gen-keys', {
+            count: parseInt($('genCount').value) || 10,
+            plan: $('genPlan').value,
+            durationDays: parseInt($('genDays').value) || 30
+        });
+        const box = $('genResult');
+        box.style.display = 'block';
+        box.innerHTML = data.keys.join('<br>');
+        toast(`Đã tạo ${data.count} key`);
+        loadKeys();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function loadKeys() {
+    try {
+        const data = await apiFetch('/list-keys', { limit: 100 });
+        const list = $('keyList');
+        if (!data.keys.length) { list.innerHTML = '<p style="text-align:center;color:var(--muted)">Chưa có key nào</p>'; return; }
         
-        .main-content { flex: 1; padding: 30px; overflow-y: auto; height: 100vh; }
-        .page { display: none; }
-        .page.active { display: block; animation: fadeIn 0.3s; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        list.innerHTML = data.keys.map(k => {
+            const color = k.plan === 'VIP' ? 'var(--purple)' : k.plan === 'PRO' ? 'var(--blue)' : 'var(--green)';
+            return `
+            <div class="key-item" style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                    <div style="font-family:monospace;font-size:14px;font-weight:bold;color:var(--blue)">${k.key}</div>
+                    <div style="font-size:11px;color:var(--muted);margin-top:4px">${k.bound ? '📱 Đã bind' : '📵 Chưa bind'} | Hết hạn: ${k.expiresAt ? new Date(k.expiresAt).toLocaleDateString() : 'Chưa kích hoạt'}</div>
+                </div>
+                <div style="text-align:right">
+                    <div style="font-size:11px;font-weight:bold;color:${color};margin-bottom:5px">${k.plan}</div>
+                    <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--red)" onclick="deleteKey('${k.key}')">Xóa</button>
+                </div>
+            </div>`;
+        }).join('');
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteKey(key) {
+    if (!confirm(`Xóa key ${key}?`)) return;
+    try {
+        await apiFetch('/delete-keys', { keys: [key] });
+        toast('Đã xóa key');
+        loadKeys();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+// ==== PROXY ====
+async function loadProxies() {
+    try {
+        const data = await apiFetch('/proxy/list');
+        const list = $('proxyList');
+        if (!data.proxies.length) { list.innerHTML = '<p style="text-align:center;color:var(--muted)">Chưa có proxy nào</p>'; return; }
         
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
-        .header h1 { font-family: 'Orbitron', sans-serif; font-size: 22px; }
+        list.innerHTML = data.proxies.map(p => {
+            const color = p.health === 'ok' ? 'var(--green)' : p.health === 'fail' ? 'var(--red)' : 'var(--muted)';
+            return `
+            <div class="key-item" style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                    <div style="font-family:monospace;font-size:13px;color:var(--blue)">${p.protocol.toUpperCase()}://${p.host}:${p.port}</div>
+                    <div style="font-size:11px;color:${color};margin-top:4px">${p.health.toUpperCase()} - ${p.latencyMs || '--'}ms</div>
+                </div>
+                <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--red)" onclick="deleteProxy('${p.id}')">Xóa</button>
+            </div>`;
+        }).join('');
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function addProxy() {
+    try {
+        await apiFetch('/proxy/add', {
+            protocol: $('pxProto').value,
+            host: $('pxHost').value,
+            port: parseInt($('pxPort').value)
+        });
+        toast('Đã thêm proxy');
+        $('pxHost').value = ''; $('pxPort').value = '';
+        loadProxies();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteProxy(id) {
+    if (!confirm('Xóa proxy này?')) return;
+    try {
+        await apiFetch('/proxy/delete', { id });
+        toast('Đã xóa proxy');
+        loadProxies();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+// ==== KILL SWITCH ====
+async function killSwitchOn() {
+    const id = $('killId').value.trim();
+    if (!id) return toast('Nhập tên mod!', 'error');
+    try {
+        await apiFetch('/killswitch/on', { id, reason: 'Admin kích hoạt' });
+        toast(`Đã tắt mod ${id}`);
+        $('killId').value = '';
+        loadKillSwitch();
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function loadKillSwitch() {
+    try {
+        const data = await apiFetch('/killswitch/list');
+        const list = $('killList');
+        if (!data.list.length) { list.innerHTML = '<p style="text-align:center;color:var(--muted)">Không có mod nào bị tắt</p>'; return; }
         
-        /* Grid Stats */
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .
+        list.innerHTML = data.list.map(k => `
+            <div class="key-item" style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                    <div style="font-family:monospace;font-size:14px;font-weight:bold;color:var(--red)">${k.id}</div>
+                    <div style="font-size:11px;color:var(--muted);margin-top:4px">Lý do: ${k.reason}</div>
+                </div>
+                <button class="btn-primary" style="width:auto;padding:5px 10px;font-size:11px;background:var(--green);color:#fff" onclick="killSwitchOff('${k.id}')">Bật lại</button>
+            </div>
+        `).join('');
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function killSwitchOff(id) {
+    try {
+        await apiFetch('/killswitch/off', { id });
+        toast(`Đã bật lại mod ${id}`);
+        loadKillSwitch();
+    } catch (e) { toast(e.message, 'error'); }
+}
+</script>
+</body>
+</html>
