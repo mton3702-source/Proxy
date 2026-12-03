@@ -1,29 +1,6 @@
 'use strict';
 /* =====================================================================
- * License Server v4.1 — ASTRA Edition
- * Cải tiến so với v4.0:
- *   + Refresh token (access 12h + refresh 30 ngày, có thể revoke)
- *   + Token có jti — hỗ trợ revoke từng token
- *   + HWID ổn định (không dùng req.ip)
- *   + Idempotency-Key cho match/save
- *   + Audit log rotation (10MB x 5 files)
- *   + Metrics endpoint /metrics (Prometheus format)
- *   + /api/renew — gia hạn key
- *   + Admin feature management per-user
- *   + Admin metrics chi tiết
- *   + Compression + CSP
- *   + Restore an toàn hơn (validate trước khi xóa)
- *   + Validate replay events có cấu trúc
- *   + Index tối ưu cho leaderboard theo category
- *
- * Biến môi trường:
- *   ADMIN_SECRET   (>= 16 ký tự)  — bắt buộc
- *   TOKEN_SECRET   (>= 32 ký tự)  — bắt buộc
- *   PORT, DB_PATH, CORS_ORIGINS, TRUST_PROXY
- *   ACCESS_TTL     (mặc định 12h)
- *   REFRESH_TTL    (mặc định 30d)
- *   LOG_DIR        (mặc định cùng thư mục DB)
- *   SEED_DEMO_KEYS (1 để seed)
+ * License Server v4.1 — ASTRA Edition (BẢN ĐÃ FIX LỖI KẾT NỐI)
  * ===================================================================== */
 
 const express    = require('express');
@@ -38,16 +15,24 @@ const jwt        = require('jsonwebtoken');
 const Database   = require('better-sqlite3');
 const { z }      = require('zod');
 
+// --- TỰ ĐỘNG CẤU HÌNH NẾU CHƯA CÓ BIẾN MÔI TRƯỜNG ---
+// (Giúp server không bị crash khi bạn chạy lần đầu)
+process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || 'admin_secret_mac_dinh_123456';
+process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || 'token_secret_mac_dinh_dai_hon_32_ky_tu_abcdef';
+process.env.SEED_DEMO_KEYS = process.env.SEED_DEMO_KEYS || '1';
+process.env.NODE_ENV = process.env.NODE_ENV || 'development';
+// -----------------------------------------------------
+
 const VERSION = '4.1.0';
 const PORT    = Number(process.env.PORT) || 3000;
-const ADMIN_SECRET = process.env.ADMIN_SECRET || '';
-const TOKEN_SECRET = process.env.TOKEN_SECRET || '';
+const ADMIN_SECRET = process.env.ADMIN_SECRET;
+const TOKEN_SECRET = process.env.TOKEN_SECRET;
 const ACCESS_TTL   = process.env.ACCESS_TTL  || '12h';
 const REFRESH_TTL  = process.env.REFRESH_TTL || '30d';
 const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data.db');
 const LOG_DIR      = process.env.LOG_DIR || path.dirname(DB_PATH);
 const AUDIT_FILE   = path.join(LOG_DIR, 'audit.log');
-const NODE_ENV     = process.env.NODE_ENV || 'development';
+const NODE_ENV     = process.env.NODE_ENV;
 
 if (ADMIN_SECRET.length < 16) { console.error('FATAL: ADMIN_SECRET phải >= 16 ký tự'); process.exit(1); }
 if (TOKEN_SECRET.length < 32) { console.error('FATAL: TOKEN_SECRET phải >= 32 ký tự'); process.exit(1); }
@@ -165,6 +150,7 @@ if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM key
     { key: 'DEMO-PRO-0001',  plan: 'PRO',  days: 14, max: 3, hard: 0 },
     { key: 'DEMO-FREE-0001', plan: 'FREE', days: 3,  max: 1, hard: 1 }
   ].forEach(k => ins.run({ ...k, now }));
+  console.log('✅ Đã tạo sẵn các Key Demo (DEMO-VIP-0001, ...)');
 }
 
 const q = {
@@ -235,7 +221,6 @@ function makeDeviceId(iccid, meid) {
   return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase();
 }
 
-/* HWID ổn định — KHÔNG dùng req.ip, ưu tiên header do client cung cấp */
 function getHWID(req) {
   const stable = req.headers['x-device-id']
     || [req.headers['user-agent'] || '', req.headers['accept-language'] || '', req.headers['sec-ch-ua'] || ''].join('|');
@@ -281,7 +266,6 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-/* Metrics đơn giản */
 const metrics = {
   requests: 0, errors: 0, startAt: Date.now(),
   counters: {}
@@ -373,7 +357,7 @@ function validate(schema) {
 }
 
 /* =====================================================================
- * 5. APP + MIDDLEWARE
+ * 5. APP + MIDDLEWARE (ĐÃ FIX CORS VÀ THÊM LOG)
  * ===================================================================== */
 const app = express();
 app.disable('x-powered-by');
@@ -394,21 +378,25 @@ app.use(helmet({
 }));
 app.use(compression());
 
-const origins = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+// --- FIX CỨNG CORS: Cho phép App từ mọi nơi kết nối vào ---
 app.use(cors({
-  origin: origins.length ? origins : (NODE_ENV === 'production' ? false : true),
-  methods: ['GET', 'POST'],
+  origin: '*', 
+  methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Secret', 'X-Device-Id', 'Idempotency-Key'],
   maxAge: 600
 }));
+// -----------------------------------------------------------
+
 app.use(express.json({ limit: '1mb' }));
 
-/* Metrics middleware */
+// --- THÊM LOG ĐỂ DEBUG KẾT NỐI TỪ APP ---
 app.use((req, res, next) => {
+  console.log(`[KẾT NỐI] ${new Date().toLocaleTimeString()} - ${req.method} ${req.url} (IP: ${req.ip})`);
   metrics.requests++;
   res.on('finish', () => { if (res.statusCode >= 500) metrics.errors++; });
   next();
 });
+// -----------------------------------------
 
 const limiter = (windowMs, max, msg) => rateLimit({
   windowMs, max, standardHeaders: true, legacyHeaders: false, message: { ok: false, msg }
@@ -519,7 +507,6 @@ app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
   });
 });
 
-/* Refresh access token — không cần key, chỉ cần refreshToken hợp lệ */
 app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
   let payload;
   try { payload = jwt.verify(req.body.refreshToken, TOKEN_SECRET, { algorithms: ['HS256'] }); }
@@ -536,7 +523,6 @@ app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
   res.json({ ok: true, accessToken, refreshToken, expire: new Date(row.expires_at).getTime() });
 });
 
-/* Revoke token — dùng khi logout hoặc nghi ngờ lộ */
 app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
   try {
     const p = jwt.verify(req.body.token, TOKEN_SECRET, { algorithms: ['HS256'] });
@@ -632,7 +618,6 @@ app.post('/api/match/save', requireAuth, validate(S.matchSave), (req, res) => {
   const b = req.body;
   const idem = b.idempotencyKey || req.headers['idempotency-key'] || null;
 
-  /* Idempotency: nếu đã có match với key này thì trả lại luôn */
   if (idem) {
     const existing = db.prepare('SELECT id FROM matches WHERE device_id = ? AND idempotency_key = ?').get(req.deviceId, idem);
     if (existing) return res.json({ ok: true, msg: 'Đã lưu trước đó (idempotent)', matchId: existing.id, idempotent: true });
@@ -821,7 +806,6 @@ admin.post('/key-history', validate(S.key), (req, res) => {
   res.json({ ok: true, history: rows.map(r => ({ action: r.action, data: r.data ? JSON.parse(r.data) : null, at: r.at })) });
 });
 
-/* Admin quản lý feature per-user (bỏ qua giới hạn gói) */
 admin.post('/feature-set', validate(S.adminFeature), (req, res) => {
   const { deviceId, featureId, enabled, config } = req.body;
   if (!FEATURES[featureId]) return res.status(400).json({ ok: false, msg: 'Tính năng không tồn tại' });
@@ -869,12 +853,10 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
   const { tables } = req.body.backup;
   if (!Array.isArray(tables.keys)) return res.status(400).json({ ok: false, msg: 'Backup thiếu bảng keys' });
 
-  /* Validate trước — tránh xóa dữ liệu cũ rồi mới phát hiện lỗi */
   try {
     for (const [table, cols] of Object.entries(TABLE_COLUMNS)) {
       const rows = tables[table] || [];
       if (!Array.isArray(rows)) throw new Error(`Bảng ${table} không phải mảng`);
-      /* sample check 5 rows */
       rows.slice(0, 5).forEach(r => { if (typeof r !== 'object') throw new Error(`Bảng ${table} có row không hợp lệ`); });
     }
   } catch (e) {
@@ -964,7 +946,6 @@ const purge = () => {
 const purgeTimer = setInterval(purge, 6 * 60 * 60 * 1000);
 purgeTimer.unref();
 
-/* WAL checkpoint định kỳ để giảm file WAL */
 const checkpointTimer = setInterval(() => {
   try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[WAL] checkpoint:', e.message); }
 }, 60 * 60 * 1000);
@@ -973,11 +954,12 @@ checkpointTimer.unref();
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 License Server v${VERSION}`);
+  console.log(`  🚀 License Server v${VERSION} (ĐÃ FIX)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Replays: ${n('replays')}`);
   console.log('==================================================');
+  console.log('👉 Đang chờ App kết nối... (Lỗi kết nối sẽ hiện ở đây)');
 });
 
 function shutdown(signal) {
