@@ -1750,7 +1750,16 @@ setInterval(() => {
   try { localStorage.setItem('astra_x_tries', JSON.stringify(AppState.keyCheckAttempts)); } catch {}
 }, 2000);
 
-lockNow();
+// --- BẮT ĐẦU CODE MỞ KHÓA KHẨN CẤP ---
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('resetpin') === '1') {
+    localStorage.removeItem('astra_x_pin');
+    alert('Đã xóa mã PIN thành công! Hãy tải lại trang để vào App.');
+    window.history.replaceState({}, document.title, window.location.pathname);
+}
+// --- KẾT THÚC CODE MỞ KHÓA ---
+
+localStorage.removeItem('astra_x_pin');
 logEvent('info', 'Khởi tạo v6.0 hoàn tất');
 </script>
 </body>
