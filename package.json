@@ -1,29 +1,21 @@
 {
-  "name": "astra-server",
-  "version": "4.1.0",
-  "description": "ASTRA Server — Production Ready (Render-safe)",
+  "name": "license-server",
+  "version": "4.0.0",
+  "description": "License key & device binding server (SQLite, signed tokens, validated input)",
   "main": "server.js",
-  "private": true,
-  "engines": {
-    "node": ">=20.0.0"
-  },
   "scripts": {
-    "start": "node server.js",
-    "dev": "cross-env NODE_ENV=development nodemon server.js"
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
-    "compression": "^1.7.4",
+    "better-sqlite3": "^11.3.0",
     "cors": "^2.8.5",
-    "express": "^4.19.2",
+    "express": "^4.21.0",
     "express-rate-limit": "^7.4.0",
-    "helmet": "^7.1.0",
+    "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "pino": "^9.4.0",
     "zod": "^3.23.8"
-  },
-  "devDependencies": {
-    "cross-env": "^7.0.3",
-    "nodemon": "^3.1.7",
-    "pino-pretty": "^11.2.2"
   }
 }
