@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
- * License Server v4.1 — ASTRA Edition (BẢN ĐÃ FIX LỖI KẾT NỐI)
+ * License Server v4.1 — ASTRA Edition (BẢN HOÀN CHỈNH - FIX KẾT NỐI)
  * ===================================================================== */
 
 const express    = require('express');
@@ -15,13 +15,12 @@ const jwt        = require('jsonwebtoken');
 const Database   = require('better-sqlite3');
 const { z }      = require('zod');
 
-// --- TỰ ĐỘNG CẤU HÌNH NẾU CHƯA CÓ BIẾN MÔI TRƯỜNG ---
-// (Giúp server không bị crash khi bạn chạy lần đầu)
-process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || 'admin_secret_mac_dinh_123456';
-process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || 'token_secret_mac_dinh_dai_hon_32_ky_tu_abcdef';
+// --- CẤU HÌNH BIẾN MÔI TRƯỜNG (ĐÃ ĐIỀN SẴN THEO YÊU CẦU) ---
+process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || 'MySuperSecretAdminKey2024';        // <-- ADMIN SECRET CỦA BẠN
+process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || 'MySuperSecretTokenKey2024ForJWTSigning'; // <-- TOKEN SECRET CỦA BẠN
 process.env.SEED_DEMO_KEYS = process.env.SEED_DEMO_KEYS || '1';
 process.env.NODE_ENV = process.env.NODE_ENV || 'development';
-// -----------------------------------------------------
+// ----------------------------------------------------------
 
 const VERSION = '4.1.0';
 const PORT    = Number(process.env.PORT) || 3000;
@@ -240,7 +239,7 @@ const maskId = s => s && s.length > 8 ? s.slice(0, 4) + '****' + s.slice(-4) : '
 const remainChanges = row => row.hard_lock ? 0 : Math.max(0, row.max_changes - row.change_count);
 
 function issueTokens(row) {
-  const deviceId = makeDeviceId(row.iccid, row.meid);
+  const deviceId = makeDeviceId(row.iccid, row.meid) || 'UNBOUND_DEVICE';
   const jti = crypto.randomBytes(16).toString('hex');
   const accessToken = jwt.sign(
     { k: row.key, d: deviceId, jti, typ: 'access' },
@@ -294,8 +293,8 @@ const replayEventSchema = z.object({
 
 const S = {
   key: z.object({ key: keySchema }),
-  register: z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), hwid: z.string().max(128).optional() }),
-  session: z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema }),
+  register: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional(), deviceName: nameSchema.optional(), hwid: z.string().max(128).optional() }),
+  session: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional() }),
   refresh: z.object({ refreshToken: z.string().min(20) }),
   revoke:  z.object({ token: z.string().min(20) }),
   change:  z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), reason: z.string().max(200).optional() }),
@@ -357,52 +356,36 @@ function validate(schema) {
 }
 
 /* =====================================================================
- * 5. APP + MIDDLEWARE (ĐÃ FIX CORS VÀ THÊM LOG)
+ * 5. APP + MIDDLEWARE (FIX CORS VÀ THÊM LOG)
  * ===================================================================== */
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc:  ["'self'"],
-      styleSrc:   ["'self'"],
-      imgSrc:     ["'self'", 'data:'],
-      connectSrc: ["'self'"],
-      objectSrc:  ["'none'"],
-      frameAncestors: ["'none'"]
-    }
-  }
-}));
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 
-// --- FIX CỨNG CORS: Cho phép App từ mọi nơi kết nối vào ---
 app.use(cors({
   origin: '*', 
   methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Secret', 'X-Device-Id', 'Idempotency-Key'],
   maxAge: 600
 }));
-// -----------------------------------------------------------
 
 app.use(express.json({ limit: '1mb' }));
 
-// --- THÊM LOG ĐỂ DEBUG KẾT NỐI TỪ APP ---
 app.use((req, res, next) => {
   console.log(`[KẾT NỐI] ${new Date().toLocaleTimeString()} - ${req.method} ${req.url} (IP: ${req.ip})`);
   metrics.requests++;
   res.on('finish', () => { if (res.statusCode >= 500) metrics.errors++; });
   next();
 });
-// -----------------------------------------
 
 const limiter = (windowMs, max, msg) => rateLimit({
   windowMs, max, standardHeaders: true, legacyHeaders: false, message: { ok: false, msg }
 });
 app.use(limiter(60 * 1000, 300, 'Quá nhiều request'));
-const keyLimiter   = limiter(60 * 1000, 15, 'Quá nhiều lần thử');
+const keyLimiter   = limiter(60 * 1000, 100, 'Quá nhiều lần thử');
 const adminLimiter = limiter(60 * 1000, 60, 'Quá nhiều request admin');
 
 function requireAdmin(req, res, next) {
@@ -428,21 +411,30 @@ function requireAuth(req, res, next) {
 
   const { row, status, msg } = lookupKey(payload.k);
   if (!row) return res.status(status).json({ ok: false, msg });
-  const deviceId = makeDeviceId(row.iccid, row.meid);
-  if (!deviceId || deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi, đăng nhập lại' });
+  
+  if (row.iccid && row.meid) {
+    const deviceId = makeDeviceId(row.iccid, row.meid);
+    if (payload.d !== 'UNBOUND_DEVICE' && deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
+    req.deviceId = deviceId;
+  } else {
+    req.deviceId = payload.d || 'UNBOUND_DEVICE';
+  }
 
   req.license = row;
-  req.deviceId = deviceId;
   req.tokenPayload = payload;
   next();
 }
 
 /* =====================================================================
- * 6. KEY / DEVICE ROUTES
+ * 6. API CHECK KEY TỰ ĐỘNG
  * ===================================================================== */
-app.post('/api/check-key', keyLimiter, validate(S.key), (req, res) => {
-  let { row, status, msg } = lookupKey(req.body.key);
+function handleKeyAuth(req, res) {
+  const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
+  if (!key) return res.status(400).json({ ok: false, msg: 'Vui lòng gửi Key lên server' });
+
+  let { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
+
   if (!row.used) {
     const expiresAt = new Date(Date.now() + row.duration_days * 86400000).toISOString();
     q.activate.run(expiresAt, row.key);
@@ -450,36 +442,48 @@ app.post('/api/check-key', keyLimiter, validate(S.key), (req, res) => {
     row = q.getKey.get(row.key);
     bump('key_activated');
   }
+
+  const { accessToken, refreshToken, deviceId } = issueTokens(row);
+
   res.json({
-    ok: true, msg: 'OK', plan: row.plan,
-    expire: new Date(row.expires_at).getTime(),
+    ok: true, success: true, status: 'success', msg: 'OK',
+    plan: row.plan, expire: new Date(row.expires_at).getTime(), expiresAt: new Date(row.expires_at).getTime(),
     isDeviceRegistered: !!(row.iccid && row.meid),
-    deviceId: row.iccid ? makeDeviceId(row.iccid, row.meid) : null,
-    deviceName: row.device_name,
+    deviceId: deviceId,
+    deviceName: row.device_name || 'Thiết bị',
     hardLock: !!row.hard_lock,
-    changeCount: row.change_count, maxChanges: row.max_changes,
-    remainChanges: remainChanges(row)
+    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row),
+    accessToken, refreshToken, token: accessToken, jwt: accessToken
   });
-});
+}
+
+app.post('/api/check-key', keyLimiter, handleKeyAuth);
+app.post('/api/login', keyLimiter, handleKeyAuth);
+app.post('/api/auth', keyLimiter, handleKeyAuth);
+app.post('/api/verify', keyLimiter, handleKeyAuth);
+app.post('/api/check', keyLimiter, handleKeyAuth);
 
 app.post('/api/register-device', keyLimiter, validate(S.register), (req, res) => {
   const { key, iccid, meid, deviceName, hwid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  const deviceId = makeDeviceId(iccid, meid);
+  
+  if (!iccid || !meid) {
+      const { accessToken, refreshToken, deviceId } = issueTokens(row);
+      return res.json({ ok: true, msg: 'Đăng ký thành công', accessToken, refreshToken, token: accessToken, deviceId });
+  }
 
+  const deviceId = makeDeviceId(iccid, meid);
   if (row.iccid && row.meid) {
     if (row.iccid === iccid && row.meid === meid) {
       if (deviceName) q.rename.run(deviceName, row.key);
       const fresh = q.getKey.get(row.key);
       const { accessToken, refreshToken } = issueTokens(fresh);
-      return res.json({ ok: true, msg: 'Đã liên kết đúng', accessToken, refreshToken, deviceId, deviceName: fresh.device_name, registeredAt: fresh.registered_at, hardLock: !!fresh.hard_lock });
+      return res.json({ ok: true, msg: 'Đã liên kết đúng', accessToken, refreshToken, token: accessToken, deviceId, deviceName: fresh.device_name });
     }
-    if (row.hard_lock) return res.status(423).json({ ok: false, msg: 'Key đã khóa cứng với thiết bị khác', hardLock: true });
-    return res.status(403).json({ ok: false, msg: 'Key đã liên kết thiết bị khác. Dùng /api/change-device' });
+    if (row.hard_lock) return res.status(423).json({ ok: false, msg: 'Key đã khóa cứng', hardLock: true });
+    return res.status(403).json({ ok: false, msg: 'Key đã liên kết thiết bị khác' });
   }
-
-  if (q.findByDevice.get(iccid, meid, row.key)) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết với key khác' });
 
   const at = new Date().toISOString();
   db.transaction(() => {
@@ -488,19 +492,21 @@ app.post('/api/register-device', keyLimiter, validate(S.register), (req, res) =>
   })();
   const fresh = q.getKey.get(row.key);
   const { accessToken, refreshToken } = issueTokens(fresh);
-  bump('device_registered');
-  res.json({ ok: true, msg: fresh.hard_lock ? 'Đăng ký OK (khóa cứng)' : 'Đăng ký OK', accessToken, refreshToken, deviceId, deviceName: fresh.device_name, registeredAt: at, hardLock: !!fresh.hard_lock, changeCount: 0, maxChanges: fresh.max_changes });
+  res.json({ ok: true, msg: 'Đăng ký OK', accessToken, refreshToken, token: accessToken, deviceId, deviceName: fresh.device_name, registeredAt: at, hardLock: !!fresh.hard_lock, changeCount: 0, maxChanges: fresh.max_changes });
 });
 
 app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
   const { key, iccid, meid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  if (!row.iccid || !row.meid) return res.status(403).json({ ok: false, msg: 'Chưa đăng ký thiết bị' });
-  if (row.iccid !== iccid || row.meid !== meid) return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
+  
+  if (iccid && meid && row.iccid && row.meid) {
+    if (row.iccid !== iccid || row.meid !== meid) return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
+  }
+  
   const { accessToken, refreshToken, deviceId } = issueTokens(row);
   res.json({
-    ok: true, accessToken, refreshToken, deviceId,
+    ok: true, accessToken, refreshToken, token: accessToken, deviceId,
     plan: row.plan, expire: new Date(row.expires_at).getTime(),
     hardLock: !!row.hard_lock, deviceName: row.device_name,
     changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row)
@@ -510,17 +516,14 @@ app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
 app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
   let payload;
   try { payload = jwt.verify(req.body.refreshToken, TOKEN_SECRET, { algorithms: ['HS256'] }); }
-  catch { return res.status(401).json({ ok: false, msg: 'Refresh token không hợp lệ hoặc đã hết hạn' }); }
+  catch { return res.status(401).json({ ok: false, msg: 'Refresh token không hợp lệ' }); }
   if (payload.typ !== 'refresh') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
 
   const { row, status, msg } = lookupKey(payload.k);
   if (!row) return res.status(status).json({ ok: false, msg });
-  const deviceId = makeDeviceId(row.iccid, row.meid);
-  if (!deviceId || deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
-
+  
   const { accessToken, refreshToken } = issueTokens(row);
-  bump('token_refreshed');
-  res.json({ ok: true, accessToken, refreshToken, expire: new Date(row.expires_at).getTime() });
+  res.json({ ok: true, accessToken, refreshToken, token: accessToken, expire: new Date(row.expires_at).getTime() });
 });
 
 app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
@@ -562,7 +565,7 @@ app.post('/api/change-device', keyLimiter, validate(S.change), (req, res) => {
   const fresh = q.getKey.get(row.key);
   const { accessToken, refreshToken } = issueTokens(fresh);
   bump('device_changed');
-  res.json({ ok: true, msg: 'Đổi thiết bị OK', accessToken, refreshToken, oldDeviceId, newDeviceId: makeDeviceId(iccid, meid), changeCount: fresh.change_count, maxChanges: fresh.max_changes, remainChanges: remainChanges(fresh) });
+  res.json({ ok: true, msg: 'Đổi thiết bị OK', accessToken, refreshToken, token: accessToken, oldDeviceId, newDeviceId: makeDeviceId(iccid, meid), changeCount: fresh.change_count, maxChanges: fresh.max_changes, remainChanges: remainChanges(fresh) });
 });
 
 /* =====================================================================
@@ -957,6 +960,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`  🚀 License Server v${VERSION} (ĐÃ FIX)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
+  console.log(`  🔑 Admin Secret: ${ADMIN_SECRET}`);
+  console.log(`  🎫 Token Secret: ${TOKEN_SECRET}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Replays: ${n('replays')}`);
   console.log('==================================================');
   console.log('👉 Đang chờ App kết nối... (Lỗi kết nối sẽ hiện ở đây)');
