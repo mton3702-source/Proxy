@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
- * License Server v4.1 — ASTRA Edition (BẢN HOÀN CHỈNH - FIX KẾT NỐI)
+ * License Server v4.1.1 — ASTRA Edition (FULL COMPAT - 1 FILE)
  * ===================================================================== */
 
 const express    = require('express');
@@ -15,14 +15,14 @@ const jwt        = require('jsonwebtoken');
 const Database   = require('better-sqlite3');
 const { z }      = require('zod');
 
-// --- CẤU HÌNH BIẾN MÔI TRƯỜNG (ĐÃ ĐIỀN SẴN THEO YÊU CẦU) ---
-process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || 'MySuperSecretAdminKey2024';        // <-- ADMIN SECRET CỦA BẠN
-process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || 'MySuperSecretTokenKey2024ForJWTSigning'; // <-- TOKEN SECRET CỦA BẠN
+// --- CẤU HÌNH BIẾN MÔI TRƯỜNG ---
+process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || 'MySuperSecretAdminKey2024';
+process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || 'MySuperSecretTokenKey2024ForJWTSigning';
 process.env.SEED_DEMO_KEYS = process.env.SEED_DEMO_KEYS || '1';
 process.env.NODE_ENV = process.env.NODE_ENV || 'development';
-// ----------------------------------------------------------
+// ---------------------------------
 
-const VERSION = '4.1.0';
+const VERSION = '4.1.1';
 const PORT    = Number(process.env.PORT) || 3000;
 const ADMIN_SECRET = process.env.ADMIN_SECRET;
 const TOKEN_SECRET = process.env.TOKEN_SECRET;
@@ -147,9 +147,10 @@ if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM key
   [
     { key: 'DEMO-VIP-0001',  plan: 'VIP',  days: 30, max: 3, hard: 0 },
     { key: 'DEMO-PRO-0001',  plan: 'PRO',  days: 14, max: 3, hard: 0 },
-    { key: 'DEMO-FREE-0001', plan: 'FREE', days: 3,  max: 1, hard: 1 }
+    { key: 'DEMO-FREE-0001', plan: 'FREE', days: 3,  max: 1, hard: 1 },
+    { key: 'ASTRA-VIP-8888', plan: 'VIP',  days: 30, max: 3, hard: 0 }
   ].forEach(k => ins.run({ ...k, now }));
-  console.log('✅ Đã tạo sẵn các Key Demo (DEMO-VIP-0001, ...)');
+  console.log('✅ Đã tạo sẵn các Key Demo (DEMO-VIP-0001, ASTRA-VIP-8888, ...)');
 }
 
 const q = {
@@ -178,7 +179,7 @@ function addHistory(key, action, data) {
 }
 
 /* =====================================================================
- * 2. LOGGER + AUDIT (rotation 10MB x 5)
+ * 2. LOGGER + AUDIT
  * ===================================================================== */
 const AUDIT_MAX_SIZE = 10 * 1024 * 1024;
 const AUDIT_MAX_FILES = 5;
@@ -212,7 +213,15 @@ const FEATURES = {
   analytics: { plan: 'PRO',  description: 'Thống kê nâng cao' },
   export:    { plan: 'PRO',  description: 'Xuất dữ liệu' },
   priority:  { plan: 'VIP',  description: 'Hỗ trợ ưu tiên' },
-  advanced:  { plan: 'VIP',  description: 'Công cụ nâng cao' }
+  advanced:  { plan: 'VIP',  description: 'Công cụ nâng cao' },
+  // App MOD IDs
+  speed:       { plan: 'FREE', description: 'Speedhack' },
+  wallhack:    { plan: 'PRO',  description: 'Wallhack' },
+  antiban:     { plan: 'PRO',  description: 'Anti-Ban' },
+  norecoil:    { plan: 'PRO',  description: 'No Recoil' },
+  aimbot:      { plan: 'VIP',  description: 'Aimbot' },
+  fly:         { plan: 'VIP',  description: 'Fly Hack' },
+  magicbullet: { plan: 'VIP',  description: 'Magic Bullet' }
 };
 
 function makeDeviceId(iccid, meid) {
@@ -277,7 +286,7 @@ function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1
 const keySchema = z.string().trim().min(1).max(64).transform(s => s.toUpperCase());
 const iccidSchema = z.string()
   .transform(s => s.replace(/[\s-]/g, ''))
-  .refine(s => /^\d{19,20}$/.test(s), 'ICCID không hợp lệ');
+  .refine(s => /^\d{18,22}$/.test(s), 'ICCID không hợp lệ (18-22 số)');
 const meidSchema = z.string()
   .transform(s => s.replace(/[\s:-]/g, '').toUpperCase())
   .refine(s => /^[0-9A-F]{14}$/.test(s) || /^\d{18}$/.test(s), 'MEID không hợp lệ');
@@ -356,7 +365,7 @@ function validate(schema) {
 }
 
 /* =====================================================================
- * 5. APP + MIDDLEWARE (FIX CORS VÀ THÊM LOG)
+ * 5. APP + MIDDLEWARE
  * ===================================================================== */
 const app = express();
 app.disable('x-powered-by');
@@ -366,13 +375,13 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 
 app.use(cors({
-  origin: '*', 
+  origin: '*',
   methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Secret', 'X-Device-Id', 'Idempotency-Key'],
   maxAge: 600
 }));
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 
 app.use((req, res, next) => {
   console.log(`[KẾT NỐI] ${new Date().toLocaleTimeString()} - ${req.method} ${req.url} (IP: ${req.ip})`);
@@ -411,7 +420,7 @@ function requireAuth(req, res, next) {
 
   const { row, status, msg } = lookupKey(payload.k);
   if (!row) return res.status(status).json({ ok: false, msg });
-  
+
   if (row.iccid && row.meid) {
     const deviceId = makeDeviceId(row.iccid, row.meid);
     if (payload.d !== 'UNBOUND_DEVICE' && deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
@@ -426,7 +435,7 @@ function requireAuth(req, res, next) {
 }
 
 /* =====================================================================
- * 6. API CHECK KEY TỰ ĐỘNG
+ * 6. AUTH / KEY CHECK
  * ===================================================================== */
 function handleKeyAuth(req, res) {
   const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
@@ -467,10 +476,10 @@ app.post('/api/register-device', keyLimiter, validate(S.register), (req, res) =>
   const { key, iccid, meid, deviceName, hwid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  
+
   if (!iccid || !meid) {
-      const { accessToken, refreshToken, deviceId } = issueTokens(row);
-      return res.json({ ok: true, msg: 'Đăng ký thành công', accessToken, refreshToken, token: accessToken, deviceId });
+    const { accessToken, refreshToken, deviceId } = issueTokens(row);
+    return res.json({ ok: true, msg: 'Đăng ký thành công', accessToken, refreshToken, token: accessToken, deviceId });
   }
 
   const deviceId = makeDeviceId(iccid, meid);
@@ -499,11 +508,11 @@ app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
   const { key, iccid, meid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  
+
   if (iccid && meid && row.iccid && row.meid) {
     if (row.iccid !== iccid || row.meid !== meid) return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
   }
-  
+
   const { accessToken, refreshToken, deviceId } = issueTokens(row);
   res.json({
     ok: true, accessToken, refreshToken, token: accessToken, deviceId,
@@ -521,7 +530,7 @@ app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
 
   const { row, status, msg } = lookupKey(payload.k);
   if (!row) return res.status(status).json({ ok: false, msg });
-  
+
   const { accessToken, refreshToken } = issueTokens(row);
   res.json({ ok: true, accessToken, refreshToken, token: accessToken, expire: new Date(row.expires_at).getTime() });
 });
@@ -569,7 +578,7 @@ app.post('/api/change-device', keyLimiter, validate(S.change), (req, res) => {
 });
 
 /* =====================================================================
- * 7. FEATURE FLAGS
+ * 7. FEATURE FLAGS (auth-based, route gốc)
  * ===================================================================== */
 const getFeatureRows     = db.prepare('SELECT feature_id, enabled, config FROM features WHERE device_id = ?');
 const upsertFeature      = db.prepare(`INSERT INTO features (device_id, feature_id, enabled, config, updated_at)
@@ -580,7 +589,7 @@ const upsertFeatureConfig = db.prepare(`INSERT INTO features (device_id, feature
   VALUES (@deviceId, @featureId, 0, @config, @now)
   ON CONFLICT(device_id, feature_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`);
 
-const canUse = (plan, featureId) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[FEATURES[featureId].plan] ?? 0);
+const canUse = (plan, featureId) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[FEATURES[featureId]?.plan] ?? 0);
 
 app.get('/api/features', requireAuth, (req, res) => {
   const saved = Object.fromEntries(getFeatureRows.all(req.deviceId).map(r => [r.feature_id, r]));
@@ -696,9 +705,9 @@ app.post('/api/replay/list', requireAuth, validate(S.history), (req, res) => {
 });
 
 /* =====================================================================
- * 10. CONFIG SYNC
+ * 10. CONFIG SYNC (auth-based)
  * ===================================================================== */
-app.post('/api/config/save', requireAuth, validate(S.configSave), (req, res) => {
+app.post('/api/config/save-auth', requireAuth, validate(S.configSave), (req, res) => {
   db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
     .run(req.deviceId, JSON.stringify(req.body.config), Date.now());
@@ -712,7 +721,166 @@ app.get('/api/config/load', requireAuth, (req, res) => {
 });
 
 /* =====================================================================
- * 11. ADMIN ROUTES
+ * 11. COMPAT ROUTES CHO APP ASTRA CLIENT
+ * App gửi key trong body (không Bearer)
+ * ===================================================================== */
+const compatKeySchema = z.object({
+  key: keySchema,
+  modId: z.string().max(32).optional(),
+  enabled: z.boolean().optional(),
+  config: z.record(z.any()).optional(),
+  game: z.string().max(100).optional(),
+  timestamp: z.number().optional(),
+  hwid: z.string().max(128).optional(),
+  iccid: iccidSchema.optional(),
+  meid: meidSchema.optional(),
+  deviceName: nameSchema.optional()
+}).passthrough();
+
+function resolveDeviceId(row) {
+  return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key);
+}
+
+// MOD TOGGLE
+app.post('/api/mod/toggle', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { key, modId, enabled, config } = p.data;
+  if (!modId) return res.status(400).json({ ok: false, msg: 'Thiếu modId' });
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!FEATURES[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại: ' + modId });
+  if (!canUse(row.plan, modId)) return res.status(403).json({ ok: false, msg: `Gói ${row.plan} cần nâng lên ${FEATURES[modId].plan}` });
+  const deviceId = resolveDeviceId(row);
+  upsertFeature.run({
+    deviceId, featureId: modId,
+    enabled: enabled ? 1 : 0,
+    config: config ? JSON.stringify(config) : null,
+    now: Date.now()
+  });
+  auditLog('MOD_TOGGLE', { ip: req.ip, key: row.key, modId, enabled: !!enabled });
+  res.json({ ok: true, modId, enabled: !!enabled });
+});
+
+// MOD CONFIG
+app.post('/api/mod/config', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { key, modId, config } = p.data;
+  if (!modId || !config) return res.status(400).json({ ok: false, msg: 'Thiếu modId/config' });
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!FEATURES[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
+  const deviceId = resolveDeviceId(row);
+  upsertFeatureConfig.run({
+    deviceId, featureId: modId,
+    config: JSON.stringify(config), now: Date.now()
+  });
+  res.json({ ok: true, msg: 'Đã cập nhật config', modId });
+});
+
+// MOD STATUS
+app.post('/api/mod/status', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = resolveDeviceId(row);
+  const rows = getFeatureRows.all(deviceId);
+  const state = {};
+  const configs = {};
+  rows.forEach(r => {
+    state[r.feature_id] = !!r.enabled;
+    if (r.config) configs[r.feature_id] = JSON.parse(r.config);
+  });
+  state.configs = configs;
+  res.json({ ok: true, state });
+});
+
+// INJECT
+app.post('/api/inject', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = resolveDeviceId(row);
+  const enabledMods = getFeatureRows.all(deviceId).filter(r => r.enabled).map(r => r.feature_id);
+  if (!enabledMods.length) return res.status(400).json({ ok: false, msg: 'Chưa bật mod nào trên server' });
+  const sid = 'SID-' + crypto.randomBytes(8).toString('hex').toUpperCase();
+  const expiresIn = 3600;
+  const payload = {
+    sid, game: p.data.game || 'unknown', mods: enabledMods,
+    deviceId, issuedAt: Date.now(), expiresIn,
+    signature: crypto.createHmac('sha256', TOKEN_SECRET).update(sid + '|' + deviceId).digest('hex')
+  };
+  const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64');
+  auditLog('INJECT', { ip: req.ip, key: row.key, game: p.data.game, mods: enabledMods });
+  bump('inject_total');
+  res.json({ ok: true, sid, mods: enabledMods, expiresIn, payloadBase64 });
+});
+
+// CONFIG SAVE (compat)
+app.post('/api/config/save', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  if (!p.data.config) return res.status(400).json({ ok: false, msg: 'Thiếu config' });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = resolveDeviceId(row);
+  db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
+    .run(deviceId, JSON.stringify(p.data.config), Date.now());
+  res.json({ ok: true, msg: 'Đã lưu config' });
+});
+
+// CONFIG LOAD (compat)
+app.post('/api/config/load', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = resolveDeviceId(row);
+  const rowCfg = db.prepare('SELECT config, updated_at FROM configs WHERE device_id = ?').get(deviceId);
+  if (!rowCfg) return res.json({ ok: true, config: null });
+  res.json({ ok: true, config: JSON.parse(rowCfg.config), updatedAt: rowCfg.updated_at });
+});
+
+// DEVICE INFO (compat - POST)
+app.post('/api/device-info', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!row.iccid || !row.meid) return res.json({ ok: true, bound: false });
+  res.json({
+    ok: true, bound: true,
+    deviceId: makeDeviceId(row.iccid, row.meid),
+    deviceName: row.device_name,
+    iccidMasked: maskId(row.iccid),
+    meidMasked: maskId(row.meid),
+    registeredAt: row.registered_at,
+    plan: row.plan,
+    hardLock: !!row.hard_lock,
+    changeCount: row.change_count,
+    maxChanges: row.max_changes,
+    remainChanges: remainChanges(row),
+    renewCount: row.renew_count,
+    lastRenewAt: row.last_renew_at
+  });
+});
+
+// REFRESH KEY (compat)
+app.post('/api/refresh-key', keyLimiter, (req, res) => {
+  const p = compatKeySchema.safeParse(req.body ?? {});
+  if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
+  const { row, status, msg } = lookupKey(p.data.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const tokens = issueTokens(row);
+  res.json({ ok: true, ...tokens, expire: new Date(row.expires_at).getTime(), plan: row.plan });
+});
+
+/* =====================================================================
+ * 12. ADMIN ROUTES
  * ===================================================================== */
 const admin = express.Router();
 admin.use(adminLimiter, requireAdmin);
@@ -887,7 +1055,7 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
 app.use('/api/admin', admin);
 
 /* =====================================================================
- * 12. METRICS (Prometheus)
+ * 13. METRICS
  * ===================================================================== */
 app.get('/metrics', (req, res) => {
   const now = new Date().toISOString();
@@ -919,10 +1087,16 @@ app.get('/metrics', (req, res) => {
 });
 
 /* =====================================================================
- * 13. STATUS, 404, ERROR HANDLER
+ * 14. STATUS, 404, ERROR HANDLER
  * ===================================================================== */
 app.get('/api/status', (req, res) => {
-  res.json({ online: true, version: VERSION, uptime: Math.floor(process.uptime()), serverTime: new Date().toISOString() });
+  res.json({
+    online: true, version: VERSION,
+    uptime: Math.floor(process.uptime()),
+    serverTime: new Date().toISOString(),
+    totalKeys: db.prepare('SELECT COUNT(*) c FROM keys').get().c,
+    totalMatches: db.prepare('SELECT COUNT(*) c FROM matches').get().c
+  });
 });
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -937,7 +1111,7 @@ app.use((err, req, res, next) => {
 });
 
 /* =====================================================================
- * 14. DỌN DẸP & START
+ * 15. DỌN DẸP & START
  * ===================================================================== */
 const purge = () => {
   const cutoff30d = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -957,14 +1131,13 @@ checkpointTimer.unref();
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 License Server v${VERSION} (ĐÃ FIX)`);
+  console.log(`  🚀 License Server v${VERSION} (FULL COMPAT)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
-  console.log(`  🔑 Admin Secret: ${ADMIN_SECRET}`);
-  console.log(`  🎫 Token Secret: ${TOKEN_SECRET}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Replays: ${n('replays')}`);
   console.log('==================================================');
-  console.log('👉 Đang chờ App kết nối... (Lỗi kết nối sẽ hiện ở đây)');
+  console.log('👉 Đang chờ App kết nối...');
+  console.log('🔑 Demo keys: DEMO-VIP-0001 | DEMO-PRO-0001 | ASTRA-VIP-8888');
 });
 
 function shutdown(signal) {
