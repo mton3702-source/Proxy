@@ -1,850 +1,994 @@
-/* =====================================================================
- *  ASTRA Server v4.0  —  Production-grade
- *  Cải tiến: bảo mật, hiệu năng, ổn định, quan sát được
- * ===================================================================== */
 'use strict';
+/* =====================================================================
+ * License Server v4.1 — ASTRA Edition
+ * Cải tiến so với v4.0:
+ *   + Refresh token (access 12h + refresh 30 ngày, có thể revoke)
+ *   + Token có jti — hỗ trợ revoke từng token
+ *   + HWID ổn định (không dùng req.ip)
+ *   + Idempotency-Key cho match/save
+ *   + Audit log rotation (10MB x 5 files)
+ *   + Metrics endpoint /metrics (Prometheus format)
+ *   + /api/renew — gia hạn key
+ *   + Admin feature management per-user
+ *   + Admin metrics chi tiết
+ *   + Compression + CSP
+ *   + Restore an toàn hơn (validate trước khi xóa)
+ *   + Validate replay events có cấu trúc
+ *   + Index tối ưu cho leaderboard theo category
+ *
+ * Biến môi trường:
+ *   ADMIN_SECRET   (>= 16 ký tự)  — bắt buộc
+ *   TOKEN_SECRET   (>= 32 ký tự)  — bắt buộc
+ *   PORT, DB_PATH, CORS_ORIGINS, TRUST_PROXY
+ *   ACCESS_TTL     (mặc định 12h)
+ *   REFRESH_TTL    (mặc định 30d)
+ *   LOG_DIR        (mặc định cùng thư mục DB)
+ *   SEED_DEMO_KEYS (1 để seed)
+ * ===================================================================== */
 
 const express    = require('express');
 const crypto     = require('crypto');
+const path       = require('path');
+const fs         = require('fs');
 const cors       = require('cors');
 const helmet     = require('helmet');
-const fs         = require('fs');
-const fsp        = require('fs/promises');
-const path       = require('path');
+const compression = require('compression');
 const rateLimit  = require('express-rate-limit');
+const jwt        = require('jsonwebtoken');
+const Database   = require('better-sqlite3');
+const { z }      = require('zod');
 
-/* ---------------------------------------------------------------------
- * 0. CONFIG — đọc từ ENV, fail-fast nếu thiếu secret trong production
- * ------------------------------------------------------------------- */
+const VERSION = '4.1.0';
+const PORT    = Number(process.env.PORT) || 3000;
+const ADMIN_SECRET = process.env.ADMIN_SECRET || '';
+const TOKEN_SECRET = process.env.TOKEN_SECRET || '';
+const ACCESS_TTL   = process.env.ACCESS_TTL  || '12h';
+const REFRESH_TTL  = process.env.REFRESH_TTL || '30d';
+const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data.db');
+const LOG_DIR      = process.env.LOG_DIR || path.dirname(DB_PATH);
+const AUDIT_FILE   = path.join(LOG_DIR, 'audit.log');
 const NODE_ENV     = process.env.NODE_ENV || 'development';
-const PORT         = parseInt(process.env.PORT) || 3000;
-const ADMIN_SECRET = process.env.ADMIN_SECRET;
-const TRUST_PROXY  = process.env.TRUST_PROXY === '1';
-const CORS_ORIGINS = (process.env.CORS_ORIGINS || '*').split(',').map(s => s.trim());
-const DATA_DIR     = process.env.DATA_DIR || __dirname;
 
-if (!ADMIN_SECRET) {
-  if (NODE_ENV === 'production') {
-    console.error('❌ FATAL: ADMIN_SECRET chưa được set trong production');
-    process.exit(1);
-  }
-  console.warn('⚠️  ADMIN_SECRET mặc định — CHỈ DÙNG CHO DEV');
+if (ADMIN_SECRET.length < 16) { console.error('FATAL: ADMIN_SECRET phải >= 16 ký tự'); process.exit(1); }
+if (TOKEN_SECRET.length < 32) { console.error('FATAL: TOKEN_SECRET phải >= 32 ký tự'); process.exit(1); }
+if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
+
+/* =====================================================================
+ * 1. DATABASE
+ * ===================================================================== */
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS keys (
+  key           TEXT PRIMARY KEY,
+  plan          TEXT NOT NULL,
+  duration_days INTEGER NOT NULL,
+  used          INTEGER NOT NULL DEFAULT 0,
+  expires_at    TEXT,
+  iccid         TEXT,
+  meid          TEXT,
+  device_name   TEXT,
+  hwid          TEXT,
+  registered_at TEXT,
+  change_count  INTEGER NOT NULL DEFAULT 0,
+  max_changes   INTEGER NOT NULL DEFAULT 3,
+  hard_lock     INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT,
+  renew_count   INTEGER NOT NULL DEFAULT 0,
+  last_renew_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_keys_device
+  ON keys(iccid, meid) WHERE iccid IS NOT NULL AND meid IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_keys_expires ON keys(expires_at);
+CREATE INDEX IF NOT EXISTS idx_keys_created ON keys(created_at);
+
+CREATE TABLE IF NOT EXISTS key_history (
+  id     INTEGER PRIMARY KEY AUTOINCREMENT,
+  key    TEXT NOT NULL,
+  action TEXT NOT NULL,
+  data   TEXT,
+  at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_history_key ON key_history(key, id DESC);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id          TEXT PRIMARY KEY,
+  device_id   TEXT NOT NULL,
+  device_name TEXT,
+  plan        TEXT,
+  category    TEXT NOT NULL,
+  result      TEXT NOT NULL,
+  kills       INTEGER NOT NULL DEFAULT 0,
+  deaths      INTEGER NOT NULL DEFAULT 0,
+  assists     INTEGER NOT NULL DEFAULT 0,
+  duration    INTEGER NOT NULL DEFAULT 0,
+  session_id  TEXT,
+  timestamp   INTEGER NOT NULL,
+  idempotency_key TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_matches_device ON matches(device_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_matches_time   ON matches(timestamp);
+CREATE INDEX IF NOT EXISTS idx_matches_cat    ON matches(category, timestamp DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_matches_idem
+  ON matches(device_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS replays (
+  id        TEXT PRIMARY KEY,
+  match_id  TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  events    TEXT NOT NULL,
+  timestamp INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_replays_device ON replays(device_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS configs (
+  device_id  TEXT PRIMARY KEY,
+  config     TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS features (
+  device_id  TEXT NOT NULL,
+  feature_id TEXT NOT NULL,
+  enabled    INTEGER NOT NULL DEFAULT 0,
+  config     TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, feature_id)
+);
+
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti TEXT PRIMARY KEY,
+  exp INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revoked_exp ON revoked_tokens(exp);
+`);
+
+const TABLE_COLUMNS = {
+  keys:         ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at'],
+  key_history:  ['id','key','action','data','at'],
+  matches:      ['id','device_id','device_name','plan','category','result','kills','deaths','assists','duration','session_id','timestamp','idempotency_key'],
+  replays:      ['id','match_id','device_id','events','timestamp'],
+  configs:      ['device_id','config','updated_at'],
+  features:     ['device_id','feature_id','enabled','config','updated_at']
+};
+
+/* Seed demo */
+if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM keys').get().c === 0) {
+  const ins = db.prepare(`INSERT INTO keys (key, plan, duration_days, max_changes, hard_lock, created_at)
+                          VALUES (@key, @plan, @days, @max, @hard, @now)`);
+  const now = new Date().toISOString();
+  [
+    { key: 'DEMO-VIP-0001',  plan: 'VIP',  days: 30, max: 3, hard: 0 },
+    { key: 'DEMO-PRO-0001',  plan: 'PRO',  days: 14, max: 3, hard: 0 },
+    { key: 'DEMO-FREE-0001', plan: 'FREE', days: 3,  max: 1, hard: 1 }
+  ].forEach(k => ins.run({ ...k, now }));
 }
-const SECRET = ADMIN_SECRET || 'ASTRA_DEV_ONLY_SECRET';
 
-const app = express();
-if (TRUST_PROXY) app.set('trust proxy', 1);
+const q = {
+  getKey:         db.prepare('SELECT * FROM keys WHERE key = ?'),
+  findByDevice:   db.prepare('SELECT * FROM keys WHERE iccid = ? AND meid = ? AND key != ?'),
+  activate:       db.prepare('UPDATE keys SET used = 1, expires_at = ? WHERE key = ? AND used = 0'),
+  bind:           db.prepare(`UPDATE keys SET iccid = @iccid, meid = @meid, device_name = @deviceName, hwid = @hwid, registered_at = @at WHERE key = @key`),
+  rename:         db.prepare('UPDATE keys SET device_name = ? WHERE key = ?'),
+  change:         db.prepare(`UPDATE keys SET iccid = @iccid, meid = @meid, device_name = @deviceName, change_count = change_count + 1 WHERE key = @key`),
+  unbind:         db.prepare(`UPDATE keys SET iccid = NULL, meid = NULL, device_name = NULL, registered_at = NULL, change_count = 0 WHERE key = ?`),
+  setHardLock:    db.prepare('UPDATE keys SET hard_lock = ? WHERE key = ?'),
+  resetChanges:   db.prepare('UPDATE keys SET change_count = 0 WHERE key = ?'),
+  renew:          db.prepare(`UPDATE keys SET duration_days = duration_days + @add, expires_at = @newExp,
+                              renew_count = renew_count + 1, last_renew_at = @now WHERE key = @key`),
+  addHistory:     db.prepare('INSERT INTO key_history (key, action, data, at) VALUES (?, ?, ?, ?)'),
+  insertKey:      db.prepare(`INSERT OR IGNORE INTO keys (key, plan, duration_days, max_changes, hard_lock, created_at)
+                              VALUES (@key, @plan, @durationDays, @maxChanges, @hardLock, @createdAt)`),
+  deleteKey:      db.prepare('DELETE FROM keys WHERE key = ?'),
+  revokeToken:    db.prepare('INSERT OR IGNORE INTO revoked_tokens (jti, exp) VALUES (?, ?)'),
+  isRevoked:      db.prepare('SELECT 1 FROM revoked_tokens WHERE jti = ?'),
+  purgeRevoked:   db.prepare('DELETE FROM revoked_tokens WHERE exp < ?')
+};
 
-/* ---------------------------------------------------------------------
- * 1. LOGGER — structured, có level
- * ------------------------------------------------------------------- */
-const LOG_LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
-const LOG_LEVEL  = LOG_LEVELS[process.env.LOG_LEVEL || 'info'];
-
-function log(level, msg, meta = {}) {
-  if (LOG_LEVELS[level] > LOG_LEVEL) return;
-  const entry = { t: new Date().toISOString(), level, msg, ...meta };
-  const line = JSON.stringify(entry);
-  if (level === 'error') console.error(line);
-  else if (level === 'warn') console.warn(line);
-  else console.log(line);
-  // Ghi audit riêng (không blocking)
-  if (meta.audit) {
-    fsp.appendFile(path.join(DATA_DIR, 'audit.log'), line + '\n').catch(() => {});
-  }
+function addHistory(key, action, data) {
+  q.addHistory.run(key, action, data ? JSON.stringify(data) : null, new Date().toISOString());
 }
 
-/* ---------------------------------------------------------------------
- * 2. MIDDLEWARE BẢO MẬT
- * ------------------------------------------------------------------- */
-app.use(helmet({ contentSecurityPolicy: false }));
+/* =====================================================================
+ * 2. LOGGER + AUDIT (rotation 10MB x 5)
+ * ===================================================================== */
+const AUDIT_MAX_SIZE = 10 * 1024 * 1024;
+const AUDIT_MAX_FILES = 5;
 
-app.use(cors({
-  origin: CORS_ORIGINS.includes('*') ? true : CORS_ORIGINS,
-  credentials: false,
-  methods: ['GET', 'POST'],
-}));
-
-app.use(express.json({ limit: '256kb', strict: true })); // giảm 5MB → 256KB
-app.use(express.urlencoded({ extended: false, limit: '64kb' }));
-
-// Request ID + thời gian xử lý
-app.use((req, res, next) => {
-  req.id = crypto.randomBytes(8).toString('hex');
-  req.startedAt = Date.now();
-  res.setHeader('X-Request-Id', req.id);
-  res.on('finish', () => {
-    const ms = Date.now() - req.startedAt;
-    log('debug', 'request', { id: req.id, m: req.method, p: req.path, s: res.statusCode, ms });
-  });
-  next();
-});
-
-// Body guard: chặn payload quá lớn đã được xử lý bởi express.json limit
-
-/* ---------------------------------------------------------------------
- * 3. DATABASE — atomic write, debounce, không blocking
- * ------------------------------------------------------------------- */
-const DB_FILE         = path.join(DATA_DIR, 'keys.json');
-const MATCHES_FILE    = path.join(DATA_DIR, 'matches.json');
-const REPLAYS_FILE    = path.join(DATA_DIR, 'replays.json');
-const CONFIGS_FILE    = path.join(DATA_DIR, 'configs.json');
-const MOD_STATES_FILE = path.join(DATA_DIR, 'mod_states.json');
-
-const DEFAULT_KEYS = [
-  { key: "ASTRA-VIP-VTA8",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
-  { key: "ASTRA-VIP-9999",  plan: "VIP",  durationDays: 30, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: true,  registeredAt: null, history: [] },
-  { key: "ASTRA-PRO-1111",  plan: "PRO",  durationDays: 14, used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 3, hardLock: false, registeredAt: null, history: [] },
-  { key: "ASTRA-FREE-0000", plan: "FREE", durationDays: 3,  used: false, hwid: null, iccid: null, meid: null, deviceName: null, expiresAt: null, changeCount: 0, maxChanges: 1, hardLock: true,  registeredAt: null, history: [] }
-];
-
-function loadJSONSync(file, fallback) {
+function rotateAudit() {
   try {
-    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf-8'));
-  } catch (e) { log('error', 'DB load fail', { file, err: e.message }); }
-  return fallback;
+    if (!fs.existsSync(AUDIT_FILE)) return;
+    if (fs.statSync(AUDIT_FILE).size < AUDIT_MAX_SIZE) return;
+    for (let i = AUDIT_MAX_FILES - 1; i >= 1; i--) {
+      const from = `${AUDIT_FILE}.${i}`;
+      const to   = `${AUDIT_FILE}.${i + 1}`;
+      if (fs.existsSync(from)) fs.renameSync(from, to);
+    }
+    fs.renameSync(AUDIT_FILE, `${AUDIT_FILE}.1`);
+  } catch (e) { console.error('[AUDIT] rotate error:', e.message); }
 }
 
-// Atomic write: ghi ra .tmp rồi rename — tránh hỏng file khi crash giữa chừng
-async function atomicWrite(file, data) {
-  const tmp = file + '.tmp';
-  const json = JSON.stringify(data, null, 2);
-  await fsp.writeFile(tmp, json, 'utf-8');
-  await fsp.rename(tmp, file);
+function auditLog(action, data) {
+  try {
+    rotateAudit();
+    fs.appendFileSync(AUDIT_FILE, JSON.stringify({ t: new Date().toISOString(), action, ...data }) + '\n');
+  } catch (e) { console.error('[AUDIT] write error:', e.message); }
 }
 
-// Debounce: gom nhiều save trong 200ms thành 1 lần ghi
-const saveQueues = new Map();
-function scheduleSave(file, getter) {
-  if (saveQueues.has(file)) return;
-  saveQueues.set(file, setTimeout(async () => {
-    saveQueues.delete(file);
-    try { await atomicWrite(file, getter()); }
-    catch (e) { log('error', 'DB save fail', { file, err: e.message }); }
-  }, 200).unref?.());
+/* =====================================================================
+ * 3. TIỆN ÍCH
+ * ===================================================================== */
+const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
+const FEATURES = {
+  basic:     { plan: 'FREE', description: 'Tính năng cơ bản' },
+  analytics: { plan: 'PRO',  description: 'Thống kê nâng cao' },
+  export:    { plan: 'PRO',  description: 'Xuất dữ liệu' },
+  priority:  { plan: 'VIP',  description: 'Hỗ trợ ưu tiên' },
+  advanced:  { plan: 'VIP',  description: 'Công cụ nâng cao' }
+};
+
+function makeDeviceId(iccid, meid) {
+  if (!iccid || !meid) return null;
+  return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase();
 }
 
-let KEYS_DB    = loadJSONSync(DB_FILE, { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) });
-let MATCHES_DB = loadJSONSync(MATCHES_FILE, { matches: [] });
-let REPLAYS_DB = loadJSONSync(REPLAYS_FILE, { replays: [] });
-let CONFIGS_DB = loadJSONSync(CONFIGS_FILE, { configs: {} });
-let MOD_STATES = loadJSONSync(MOD_STATES_FILE, { states: {} });
-
-if (!KEYS_DB.keys) KEYS_DB = { keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)) };
-KEYS_DB.keys.forEach(k => {
-  if (typeof k.hardLock === 'undefined') k.hardLock = false;
-  if (typeof k.changeCount === 'undefined') k.changeCount = 0;
-  if (typeof k.maxChanges === 'undefined') k.maxChanges = 3;
-  if (!Array.isArray(k.history)) k.history = [];
-  // Cắt history nếu quá dài — giữ 100 entry gần nhất
-  if (k.history.length > 100) k.history = k.history.slice(-100);
-});
-
-const saveDB        = () => scheduleSave(DB_FILE,        () => KEYS_DB);
-const saveMatches   = () => scheduleSave(MATCHES_FILE,   () => MATCHES_DB);
-const saveReplays   = () => scheduleSave(REPLAYS_FILE,   () => REPLAYS_DB);
-const saveConfigs   = () => scheduleSave(CONFIGS_FILE,   () => CONFIGS_DB);
-const saveModStates = () => scheduleSave(MOD_STATES_FILE,() => MOD_STATES);
-
-// Flush đồng bộ khi tắt server
-function flushAllSync() {
-  try { fs.writeFileSync(DB_FILE,         JSON.stringify(KEYS_DB,    null, 2)); } catch {}
-  try { fs.writeFileSync(MATCHES_FILE,    JSON.stringify(MATCHES_DB, null, 2)); } catch {}
-  try { fs.writeFileSync(REPLAYS_FILE,    JSON.stringify(REPLAYS_DB, null, 2)); } catch {}
-  try { fs.writeFileSync(CONFIGS_FILE,    JSON.stringify(CONFIGS_DB, null, 2)); } catch {}
-  try { fs.writeFileSync(MOD_STATES_FILE, JSON.stringify(MOD_STATES, null, 2)); } catch {}
-}
-
-/* ---------------------------------------------------------------------
- * 4. TIỆN ÍCH
- * ------------------------------------------------------------------- */
-function safeEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const ba = Buffer.from(a), bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
-}
-
-// HWID ổn định hơn: KHÔNG dùng req.ip (thay đổi theo mạng)
-// Dùng: User-Agent + Accept-Language + sec-ch-ua (nếu có)
+/* HWID ổn định — KHÔNG dùng req.ip, ưu tiên header do client cung cấp */
 function getHWID(req) {
-  const raw = [
-    req.headers['user-agent'] || '',
-    req.headers['accept-language'] || '',
-    req.headers['sec-ch-ua'] || '',
-    req.headers['x-device-id'] || '', // client có thể gửi riêng
-  ].join('|');
-  return crypto.createHash('sha256').update(raw).digest('hex').substring(0, 32);
+  const stable = req.headers['x-device-id']
+    || [req.headers['user-agent'] || '', req.headers['accept-language'] || '', req.headers['sec-ch-ua'] || ''].join('|');
+  return crypto.createHash('sha256').update(stable).digest('hex').substring(0, 32);
 }
 
-function cleanExpiredKeys() {
-  const now = Date.now();
-  const before = KEYS_DB.keys.length;
-  KEYS_DB.keys = KEYS_DB.keys.filter(k => !k.expiresAt || new Date(k.expiresAt).getTime() > now);
-  if (KEYS_DB.keys.length !== before) { saveDB(); log('info', 'cleanExpired', { removed: before - KEYS_DB.keys.length }); }
-}
-setInterval(cleanExpiredKeys, 60 * 60 * 1000).unref();
+const isExpired = row => !!row.expires_at && Date.now() > new Date(row.expires_at).getTime();
 
-// Cleanup mod state không dùng quá 30 ngày
-function cleanStaleModStates() {
-  const cutoff = Date.now() - 30 * 86400000;
-  let n = 0;
-  for (const id of Object.keys(MOD_STATES.states)) {
-    if ((MOD_STATES.states[id].lastUpdate || 0) < cutoff) { delete MOD_STATES.states[id]; n++; }
-  }
-  if (n) { saveModStates(); log('info', 'cleanModStates', { removed: n }); }
-}
-setInterval(cleanStaleModStates, 24 * 60 * 60 * 1000).unref();
-
-function normalizeICCID(raw) { if (!raw) return null; const s = String(raw).replace(/[\s-]/g, ''); return /^\d{19,20}$/.test(s) ? s : null; }
-function normalizeMEID(raw)  { if (!raw) return null; const s = String(raw).replace(/[\s:-]/g, '').toUpperCase(); if (/^[0-9A-F]{14}$/.test(s)) return s; if (/^\d{18}$/.test(s)) return s; return null; }
-function makeDeviceId(iccid, meid) { if (!iccid || !meid) return null; return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase(); }
-function findKeyByDevice(iccid, meid, excludeKey) { return KEYS_DB.keys.find(k => k.key !== excludeKey && k.iccid === iccid && k.meid === meid); }
-
-function findValidKey(keyRaw) {
-  if (!keyRaw) return { error: { code: 400, msg: 'Thiếu key' } };
-  const key = String(keyRaw).trim().toUpperCase();
-  if (key.length < 8 || key.length > 64) return { error: { code: 400, msg: 'Key không hợp lệ' } };
-  const found = KEYS_DB.keys.find(k => k.key === key);
-  if (!found) return { error: { code: 404, msg: 'Key không tồn tại' } };
-  if (found.expiresAt && Date.now() > new Date(found.expiresAt).getTime()) return { error: { code: 403, msg: 'Key đã hết hạn' } };
-  return { found };
+function lookupKey(key) {
+  const row = q.getKey.get(key);
+  if (!row) return { status: 404, msg: 'Key không tồn tại' };
+  if (isExpired(row)) return { status: 403, msg: 'Key đã hết hạn' };
+  return { row };
 }
 
-function generateKeyString(prefix = 'ASTRA', plan = 'VIP', length = 8) {
+const maskId = s => s && s.length > 8 ? s.slice(0, 4) + '****' + s.slice(-4) : '****';
+const remainChanges = row => row.hard_lock ? 0 : Math.max(0, row.max_changes - row.change_count);
+
+function issueTokens(row) {
+  const deviceId = makeDeviceId(row.iccid, row.meid);
+  const jti = crypto.randomBytes(16).toString('hex');
+  const accessToken = jwt.sign(
+    { k: row.key, d: deviceId, jti, typ: 'access' },
+    TOKEN_SECRET, { expiresIn: ACCESS_TTL, algorithm: 'HS256' }
+  );
+  const refreshToken = jwt.sign(
+    { k: row.key, d: deviceId, jti: crypto.randomBytes(16).toString('hex'), typ: 'refresh' },
+    TOKEN_SECRET, { expiresIn: REFRESH_TTL, algorithm: 'HS256' }
+  );
+  return { accessToken, refreshToken, deviceId };
+}
+
+function generateKeyString(prefix, plan, length = 12) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < length; i++) s += chars[crypto.randomInt(0, chars.length)];
   return `${prefix}-${plan}-${s}`;
 }
 
-/* ---------------------------------------------------------------------
- * 5. MOD STATE
- * ------------------------------------------------------------------- */
-function getModState(deviceId) {
-  if (!MOD_STATES.states[deviceId]) {
-    MOD_STATES.states[deviceId] = {
-      aimbot: false, wallhack: false, speed: false, antiban: false,
-      fly: false, norecoil: false, magicbullet: false,
-      configs: {}, lastUpdate: Date.now()
-    };
-  }
-  return MOD_STATES.states[deviceId];
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
 
-/* ---------------------------------------------------------------------
- * 6. RATE LIMIT — key riêng theo key/device, không chỉ IP
- * ------------------------------------------------------------------- */
-const keyGeneratorByKey = (req) => {
-  const k = (req.body && req.body.key) || '';
-  return String(k).toUpperCase().slice(0, 64) || req.ip;
+/* Metrics đơn giản */
+const metrics = {
+  requests: 0, errors: 0, startAt: Date.now(),
+  counters: {}
+};
+function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1; }
+
+/* =====================================================================
+ * 4. SCHEMA VALIDATE
+ * ===================================================================== */
+const keySchema = z.string().trim().min(1).max(64).transform(s => s.toUpperCase());
+const iccidSchema = z.string()
+  .transform(s => s.replace(/[\s-]/g, ''))
+  .refine(s => /^\d{19,20}$/.test(s), 'ICCID không hợp lệ');
+const meidSchema = z.string()
+  .transform(s => s.replace(/[\s:-]/g, '').toUpperCase())
+  .refine(s => /^[0-9A-F]{14}$/.test(s) || /^\d{18}$/.test(s), 'MEID không hợp lệ');
+const nameSchema = z.string().trim().max(50);
+const planSchema = z.enum(['FREE', 'PRO', 'VIP']);
+const limitSchema = (def, max) => z.coerce.number().int().min(1).max(max).default(def);
+
+const replayEventSchema = z.object({
+  t: z.number().int().nonnegative(),
+  type: z.string().max(32),
+  data: z.record(z.any()).optional()
+}).passthrough();
+
+const S = {
+  key: z.object({ key: keySchema }),
+  register: z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), hwid: z.string().max(128).optional() }),
+  session: z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema }),
+  refresh: z.object({ refreshToken: z.string().min(20) }),
+  revoke:  z.object({ token: z.string().min(20) }),
+  change:  z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), reason: z.string().max(200).optional() }),
+  unbind:  z.object({ key: keySchema, resetHardLock: z.boolean().optional() }),
+  setHardLock: z.object({ key: keySchema, hardLock: z.boolean() }),
+  renew:   z.object({ key: keySchema, addDays: z.coerce.number().int().min(1).max(3650) }),
+  listKeys: z.object({ filter: z.enum(['active','expired','unbound','bound','hardlock']).optional(), limit: limitSchema(200, 1000), offset: z.coerce.number().int().min(0).default(0) }),
+  genKeys: z.object({
+    count: z.coerce.number().int().min(1).max(500).default(1),
+    plan: planSchema.default('VIP'),
+    durationDays: z.coerce.number().int().min(1).max(3650).default(30),
+    hardLock: z.boolean().default(true),
+    maxChanges: z.coerce.number().int().min(0).max(20).default(3),
+    prefix: z.string().regex(/^[A-Z0-9]{2,10}$/).default('LIC')
+  }),
+  deleteKeys: z.object({ keys: z.array(keySchema).min(1).max(1000) }),
+  restore: z.object({ backup: z.object({ tables: z.record(z.array(z.record(z.any()))) }) }),
+  toggle: z.object({ featureId: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() }),
+  featureConfig: z.object({ featureId: z.string().max(32), config: z.record(z.any()) }),
+  adminFeature: z.object({
+    deviceId: z.string().min(10).max(32),
+    featureId: z.string().max(32),
+    enabled: z.boolean(),
+    config: z.record(z.any()).optional()
+  }),
+  matchSave: z.object({
+    category: z.string().trim().min(1).max(50),
+    result: z.enum(['win','lose','draw']),
+    kills: z.coerce.number().int().min(0).max(10000).default(0),
+    deaths: z.coerce.number().int().min(0).max(10000).default(0),
+    assists: z.coerce.number().int().min(0).max(10000).default(0),
+    duration: z.coerce.number().int().min(0).max(86400).default(0),
+    sessionId: z.string().max(64).optional(),
+    idempotencyKey: z.string().max(64).optional()
+  }),
+  history: z.object({ limit: limitSchema(50, 200) }),
+  leaderboard: z.object({
+    category: z.string().max(50).optional(),
+    metric: z.enum(['kills','deaths','wins','matches']).default('kills'),
+    period: z.enum(['day','week','month','all']).default('all'),
+    limit: limitSchema(20, 100)
+  }),
+  replaySave: z.object({ matchId: z.string().min(1).max(64), events: z.array(replayEventSchema).max(1000) }),
+  replayGet: z.object({ replayId: z.string().max(64).optional(), matchId: z.string().max(64).optional() })
+    .refine(v => v.replayId || v.matchId, 'Cần replayId hoặc matchId'),
+  configSave: z.object({ config: z.record(z.any()) })
 };
 
-const keyLimiter     = rateLimit({ windowMs: 60_000, max: 15,  standardHeaders: true, legacyHeaders: false, keyGenerator: keyGeneratorByKey, message: { ok: false, msg: 'Quá nhiều lần thử' } });
-const injectLimiter  = rateLimit({ windowMs: 60_000, max: 30,  standardHeaders: true, legacyHeaders: false, keyGenerator: keyGeneratorByKey, message: { ok: false, msg: 'Quá nhiều inject' } });
-const aimlockLimiter = rateLimit({ windowMs: 1_000,  max: 60,  standardHeaders: true, legacyHeaders: false, keyGenerator: keyGeneratorByKey, message: { ok: false, msg: 'Aimlock quá nhanh' } });
-const globalLimiter  = rateLimit({ windowMs: 60_000, max: 600, standardHeaders: true, legacyHeaders: false, message: { ok: false, msg: 'Server đang tải cao' } });
-
-app.use(globalLimiter);
-
-/* ---------------------------------------------------------------------
- * 7. MIDDLEWARE
- * ------------------------------------------------------------------- */
-function requireBoundDevice(req, res, next) {
-  const { found, error } = findValidKey(req.body && req.body.key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  if (!found.iccid || !found.meid) return res.status(403).json({ ok: false, msg: 'Chưa đăng ký thiết bị. Dùng /api/register-device.' });
-  req.boundKey = found;
-  next();
+function validate(schema) {
+  return (req, res, next) => {
+    const r = schema.safeParse(req.body ?? {});
+    if (!r.success) {
+      const issue = r.error.issues[0];
+      return res.status(400).json({ ok: false, msg: `${issue.path.join('.') || 'body'}: ${issue.message}` });
+    }
+    req.body = r.data;
+    next();
+  };
 }
 
+/* =====================================================================
+ * 5. APP + MIDDLEWARE
+ * ===================================================================== */
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc:  ["'self'"],
+      styleSrc:   ["'self'"],
+      imgSrc:     ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      objectSrc:  ["'none'"],
+      frameAncestors: ["'none'"]
+    }
+  }
+}));
+app.use(compression());
+
+const origins = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+app.use(cors({
+  origin: origins.length ? origins : (NODE_ENV === 'production' ? false : true),
+  methods: ['GET', 'POST'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Secret', 'X-Device-Id', 'Idempotency-Key'],
+  maxAge: 600
+}));
+app.use(express.json({ limit: '1mb' }));
+
+/* Metrics middleware */
+app.use((req, res, next) => {
+  metrics.requests++;
+  res.on('finish', () => { if (res.statusCode >= 500) metrics.errors++; });
+  next();
+});
+
+const limiter = (windowMs, max, msg) => rateLimit({
+  windowMs, max, standardHeaders: true, legacyHeaders: false, message: { ok: false, msg }
+});
+app.use(limiter(60 * 1000, 300, 'Quá nhiều request'));
+const keyLimiter   = limiter(60 * 1000, 15, 'Quá nhiều lần thử');
+const adminLimiter = limiter(60 * 1000, 60, 'Quá nhiều request admin');
+
 function requireAdmin(req, res, next) {
-  const provided = (req.body && req.body.adminSecret) || req.headers['x-admin-secret'] || '';
-  if (!safeEqual(provided, SECRET)) {
-    log('warn', 'admin_denied', { ip: req.ip, audit: true });
+  const h = req.headers['authorization'] || '';
+  const provided = h.startsWith('Bearer ') ? h.slice(7) : req.headers['x-admin-secret'];
+  if (!provided || !safeEqual(provided, ADMIN_SECRET)) {
+    auditLog('ADMIN_DENIED', { ip: req.ip, path: req.path });
     return res.status(403).json({ ok: false, msg: 'Không có quyền' });
   }
   next();
 }
 
-/* ---------------------------------------------------------------------
- * 8. CONSTANTS
- * ------------------------------------------------------------------- */
-const MOD_PLAN_REQUIRED = { aimbot: 'VIP', wallhack: 'PRO', speed: 'FREE', antiban: 'PRO', fly: 'VIP', norecoil: 'PRO', magicbullet: 'VIP' };
-const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
-const SUPPORTED_GAMES = ['com.garena.game.kgvn', 'com.garena.game.lienquan', 'com.tencent.ig', 'com.dts.freefireth'];
-
-/* ---------------------------------------------------------------------
- * 9. KEY / DEVICE ROUTES
- * ------------------------------------------------------------------- */
-app.post('/api/check-key', keyLimiter, (req, res) => {
-  const { found, error } = findValidKey(req.body && req.body.key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-
-  if (!found.used) {
-    found.used = true;
-    found.expiresAt = new Date(Date.now() + found.durationDays * 86400000).toISOString();
-    saveDB();
-    log('info', 'key_activated', { key: found.key, plan: found.plan, audit: true });
+function requireAuth(req, res, next) {
+  const h = req.headers['authorization'] || '';
+  if (!h.startsWith('Bearer ')) return res.status(401).json({ ok: false, msg: 'Thiếu token' });
+  let payload;
+  try { payload = jwt.verify(h.slice(7), TOKEN_SECRET, { algorithms: ['HS256'] }); }
+  catch (e) {
+    return res.status(401).json({ ok: false, msg: e.name === 'TokenExpiredError' ? 'Token đã hết hạn' : 'Token không hợp lệ' });
   }
-  return res.json({
-    ok: true, msg: 'OK',
-    expire: new Date(found.expiresAt).getTime(), plan: found.plan,
-    isDeviceRegistered: !!(found.iccid && found.meid),
-    deviceId: found.iccid ? makeDeviceId(found.iccid, found.meid) : null,
-    deviceName: found.deviceName || null,
-    hardLock: !!found.hardLock,
-    changeCount: found.changeCount || 0, maxChanges: found.maxChanges,
-    remainChanges: found.hardLock ? 0 : Math.max(0, (found.maxChanges || 0) - (found.changeCount || 0))
+  if (payload.typ !== 'access') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
+  if (payload.jti && q.isRevoked.get(payload.jti)) return res.status(401).json({ ok: false, msg: 'Token đã bị thu hồi' });
+
+  const { row, status, msg } = lookupKey(payload.k);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = makeDeviceId(row.iccid, row.meid);
+  if (!deviceId || deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi, đăng nhập lại' });
+
+  req.license = row;
+  req.deviceId = deviceId;
+  req.tokenPayload = payload;
+  next();
+}
+
+/* =====================================================================
+ * 6. KEY / DEVICE ROUTES
+ * ===================================================================== */
+app.post('/api/check-key', keyLimiter, validate(S.key), (req, res) => {
+  let { row, status, msg } = lookupKey(req.body.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!row.used) {
+    const expiresAt = new Date(Date.now() + row.duration_days * 86400000).toISOString();
+    q.activate.run(expiresAt, row.key);
+    addHistory(row.key, 'ACTIVATE', { expiresAt });
+    row = q.getKey.get(row.key);
+    bump('key_activated');
+  }
+  res.json({
+    ok: true, msg: 'OK', plan: row.plan,
+    expire: new Date(row.expires_at).getTime(),
+    isDeviceRegistered: !!(row.iccid && row.meid),
+    deviceId: row.iccid ? makeDeviceId(row.iccid, row.meid) : null,
+    deviceName: row.device_name,
+    hardLock: !!row.hard_lock,
+    changeCount: row.change_count, maxChanges: row.max_changes,
+    remainChanges: remainChanges(row)
   });
 });
 
-app.post('/api/register-device', (req, res) => {
-  const { key, iccid, meid, deviceName, hwid } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
+app.post('/api/register-device', keyLimiter, validate(S.register), (req, res) => {
+  const { key, iccid, meid, deviceName, hwid } = req.body;
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = makeDeviceId(iccid, meid);
 
-  const cleanICCID = normalizeICCID(iccid), cleanMEID = normalizeMEID(meid);
-  if (!cleanICCID) return res.status(400).json({ ok: false, msg: 'ICCID không hợp lệ' });
-  if (!cleanMEID)  return res.status(400).json({ ok: false, msg: 'MEID không hợp lệ' });
-
-  const deviceId = makeDeviceId(cleanICCID, cleanMEID);
-  const nowIso = new Date().toISOString();
-
-  if (found.iccid && found.meid) {
-    if (found.iccid === cleanICCID && found.meid === cleanMEID) {
-      if (deviceName) { found.deviceName = String(deviceName).substring(0, 50); saveDB(); }
-      return res.json({ ok: true, msg: 'Đã liên kết đúng', deviceId, deviceName: found.deviceName || 'iPhone', registeredAt: found.registeredAt, hardLock: !!found.hardLock, changeCount: found.changeCount || 0, maxChanges: found.maxChanges });
+  if (row.iccid && row.meid) {
+    if (row.iccid === iccid && row.meid === meid) {
+      if (deviceName) q.rename.run(deviceName, row.key);
+      const fresh = q.getKey.get(row.key);
+      const { accessToken, refreshToken } = issueTokens(fresh);
+      return res.json({ ok: true, msg: 'Đã liên kết đúng', accessToken, refreshToken, deviceId, deviceName: fresh.device_name, registeredAt: fresh.registered_at, hardLock: !!fresh.hard_lock });
     }
-    if (found.hardLock) return res.status(423).json({ ok: false, msg: '🔒 Đã KHÓA CỨNG thiết bị khác', linkedDeviceId: makeDeviceId(found.iccid, found.meid), hardLock: true });
-    return res.status(403).json({ ok: false, msg: 'Đã liên kết thiết bị khác. Dùng /api/change-device', linkedDeviceId: makeDeviceId(found.iccid, found.meid) });
+    if (row.hard_lock) return res.status(423).json({ ok: false, msg: 'Key đã khóa cứng với thiết bị khác', hardLock: true });
+    return res.status(403).json({ ok: false, msg: 'Key đã liên kết thiết bị khác. Dùng /api/change-device' });
   }
 
-  const dup = findKeyByDevice(cleanICCID, cleanMEID, found.key);
-  if (dup) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết key khác', conflictKeyPlan: dup.plan });
+  if (q.findByDevice.get(iccid, meid, row.key)) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết với key khác' });
 
-  found.iccid = cleanICCID; found.meid = cleanMEID;
-  found.deviceName = (deviceName || 'iPhone').substring(0, 50);
-  found.hwid = hwid || getHWID(req);
-  found.registeredAt = nowIso;
-  found.history.push({ action: 'REGISTER', iccid: cleanICCID, meid: cleanMEID, hardLock: !!found.hardLock, at: nowIso });
-  if (found.history.length > 100) found.history = found.history.slice(-100);
-  saveDB();
-  log('info', 'device_registered', { key: found.key, deviceId, audit: true });
-
-  return res.json({ ok: true, msg: found.hardLock ? 'Đăng ký OK (KHÓA CỨNG)' : 'Đăng ký OK', deviceId, deviceName: found.deviceName, registeredAt: found.registeredAt, hardLock: !!found.hardLock, changeCount: 0, maxChanges: found.maxChanges });
+  const at = new Date().toISOString();
+  db.transaction(() => {
+    q.bind.run({ key: row.key, iccid, meid, deviceName: deviceName || 'Device', hwid: hwid || getHWID(req), at });
+    addHistory(row.key, 'REGISTER', { deviceId, hardLock: !!row.hard_lock });
+  })();
+  const fresh = q.getKey.get(row.key);
+  const { accessToken, refreshToken } = issueTokens(fresh);
+  bump('device_registered');
+  res.json({ ok: true, msg: fresh.hard_lock ? 'Đăng ký OK (khóa cứng)' : 'Đăng ký OK', accessToken, refreshToken, deviceId, deviceName: fresh.device_name, registeredAt: at, hardLock: !!fresh.hard_lock, changeCount: 0, maxChanges: fresh.max_changes });
 });
 
-app.post('/api/device-info', (req, res) => {
-  const { found, error } = findValidKey(req.body && req.body.key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  if (!found.iccid) return res.json({ ok: true, bound: false, hardLock: !!found.hardLock, msg: 'Chưa liên kết' });
-  return res.json({
-    ok: true, bound: true,
-    deviceId: makeDeviceId(found.iccid, found.meid),
-    deviceName: found.deviceName,
-    iccidMasked: found.iccid.slice(0, 4) + '****' + found.iccid.slice(-4),
-    meidMasked: found.meid.slice(0, 4) + '****' + found.meid.slice(-4),
-    registeredAt: found.registeredAt,
-    hardLock: !!found.hardLock,
-    changeCount: found.changeCount || 0, maxChanges: found.maxChanges,
-    remainChanges: found.hardLock ? 0 : Math.max(0, found.maxChanges - (found.changeCount || 0))
+app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
+  const { key, iccid, meid } = req.body;
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!row.iccid || !row.meid) return res.status(403).json({ ok: false, msg: 'Chưa đăng ký thiết bị' });
+  if (row.iccid !== iccid || row.meid !== meid) return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
+  const { accessToken, refreshToken, deviceId } = issueTokens(row);
+  res.json({
+    ok: true, accessToken, refreshToken, deviceId,
+    plan: row.plan, expire: new Date(row.expires_at).getTime(),
+    hardLock: !!row.hard_lock, deviceName: row.device_name,
+    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row)
   });
 });
 
-app.post('/api/change-device', (req, res) => {
-  const { key, iccid, meid, deviceName, reason } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  if (!found.iccid) return res.status(400).json({ ok: false, msg: 'Chưa đăng ký thiết bị' });
-  if (found.hardLock) return res.status(423).json({ ok: false, msg: '🔒 KHÓA CỨNG. Liên hệ admin.', hardLock: true, deviceId: makeDeviceId(found.iccid, found.meid) });
+/* Refresh access token — không cần key, chỉ cần refreshToken hợp lệ */
+app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
+  let payload;
+  try { payload = jwt.verify(req.body.refreshToken, TOKEN_SECRET, { algorithms: ['HS256'] }); }
+  catch { return res.status(401).json({ ok: false, msg: 'Refresh token không hợp lệ hoặc đã hết hạn' }); }
+  if (payload.typ !== 'refresh') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
 
-  const cleanICCID = normalizeICCID(iccid), cleanMEID = normalizeMEID(meid);
-  if (!cleanICCID || !cleanMEID) return res.status(400).json({ ok: false, msg: 'ICCID/MEID không hợp lệ' });
-  if (found.iccid === cleanICCID && found.meid === cleanMEID) return res.json({ ok: true, msg: 'Trùng thiết bị hiện tại', deviceId: makeDeviceId(cleanICCID, cleanMEID) });
+  const { row, status, msg } = lookupKey(payload.k);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  const deviceId = makeDeviceId(row.iccid, row.meid);
+  if (!deviceId || deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
 
-  found.changeCount = found.changeCount || 0;
-  if (found.changeCount >= found.maxChanges) return res.status(429).json({ ok: false, msg: `Đã đổi tối đa (${found.maxChanges} lần)`, changeCount: found.changeCount, maxChanges: found.maxChanges });
-
-  const dup = findKeyByDevice(cleanICCID, cleanMEID, found.key);
-  if (dup) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết key khác' });
-
-  const nowIso = new Date().toISOString();
-  const oldDeviceId = makeDeviceId(found.iccid, found.meid);
-  found.history.push({ action: 'CHANGE', from: { iccid: found.iccid, meid: found.meid }, to: { iccid: cleanICCID, meid: cleanMEID }, reason: (reason || '').substring(0, 200), at: nowIso });
-  if (found.history.length > 100) found.history = found.history.slice(-100);
-  found.iccid = cleanICCID; found.meid = cleanMEID;
-  found.deviceName = (deviceName || found.deviceName || 'iPhone').substring(0, 50);
-  found.changeCount += 1;
-  saveDB();
-  log('info', 'device_changed', { key: found.key, oldDeviceId, newDeviceId: makeDeviceId(cleanICCID, cleanMEID), audit: true });
-
-  return res.json({ ok: true, msg: 'Đổi OK', oldDeviceId, newDeviceId: makeDeviceId(cleanICCID, cleanMEID), changeCount: found.changeCount, maxChanges: found.maxChanges, remainChanges: found.maxChanges - found.changeCount, deviceName: found.deviceName });
+  const { accessToken, refreshToken } = issueTokens(row);
+  bump('token_refreshed');
+  res.json({ ok: true, accessToken, refreshToken, expire: new Date(row.expires_at).getTime() });
 });
 
-app.post('/api/unbind', requireAdmin, (req, res) => {
-  const { key, resetHardLock } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  if (!found.iccid) return res.json({ ok: true, msg: 'Chưa liên kết' });
-  const oldDeviceId = makeDeviceId(found.iccid, found.meid);
-  const nowIso = new Date().toISOString();
-  const wasHardLock = !!found.hardLock;
-  found.history.push({ action: 'UNBIND', iccid: found.iccid, meid: found.meid, hardLock: wasHardLock, at: nowIso });
-  found.iccid = null; found.meid = null; found.deviceName = null; found.registeredAt = null; found.changeCount = 0;
-  if (resetHardLock === true) { found.hardLock = false; found.history.push({ action: 'RESET_HARDLOCK', at: nowIso }); }
-  if (found.history.length > 100) found.history = found.history.slice(-100);
-  saveDB();
-  log('info', 'unbind', { ip: req.ip, key: found.key, wasHardLock, audit: true });
-  return res.json({ ok: true, msg: 'Đã unbind', oldDeviceId, wasHardLock, hardLock: !!found.hardLock });
+/* Revoke token — dùng khi logout hoặc nghi ngờ lộ */
+app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
+  try {
+    const p = jwt.verify(req.body.token, TOKEN_SECRET, { algorithms: ['HS256'] });
+    if (p.k !== req.license.key) return res.status(403).json({ ok: false, msg: 'Không phải token của bạn' });
+    if (p.jti && p.exp) q.revokeToken.run(p.jti, p.exp);
+    auditLog('REVOKE', { ip: req.ip, key: req.license.key, jti: p.jti });
+    res.json({ ok: true, msg: 'Đã thu hồi token' });
+  } catch { return res.status(400).json({ ok: false, msg: 'Token không hợp lệ' }); }
 });
 
-/* ---------------------------------------------------------------------
- * 10. ADMIN ROUTES
- * ------------------------------------------------------------------- */
-app.post('/api/admin/set-hardlock', requireAdmin, (req, res) => {
-  const { key, hardLock } = req.body || {};
-  if (typeof hardLock !== 'boolean') return res.status(400).json({ ok: false, msg: 'hardLock phải true/false' });
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  const old = !!found.hardLock;
-  found.hardLock = hardLock;
-  found.history.push({ action: 'SET_HARDLOCK', from: old, to: hardLock, at: new Date().toISOString() });
-  if (found.history.length > 100) found.history = found.history.slice(-100);
-  saveDB();
-  log('info', 'set_hardlock', { ip: req.ip, key: found.key, old, new: hardLock, audit: true });
-  return res.json({ ok: true, msg: `Đã ${hardLock ? 'BẬT' : 'TẮT'}`, old, hardLock: found.hardLock });
+app.get('/api/device-info', requireAuth, (req, res) => {
+  const r = req.license;
+  res.json({
+    ok: true, bound: true, deviceId: req.deviceId, deviceName: r.device_name,
+    iccidMasked: maskId(r.iccid), meidMasked: maskId(r.meid),
+    registeredAt: r.registered_at, plan: r.plan, hardLock: !!r.hard_lock,
+    changeCount: r.change_count, maxChanges: r.max_changes, remainChanges: remainChanges(r),
+    renewCount: r.renew_count, lastRenewAt: r.last_renew_at
+  });
 });
 
-app.post('/api/admin/reset-changes', requireAdmin, (req, res) => {
-  const { key } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  found.changeCount = 0;
-  found.history.push({ action: 'RESET_CHANGES', at: new Date().toISOString() });
-  if (found.history.length > 100) found.history = found.history.slice(-100);
-  saveDB();
-  return res.json({ ok: true, msg: 'Đã reset' });
+app.post('/api/change-device', keyLimiter, validate(S.change), (req, res) => {
+  const { key, iccid, meid, deviceName, reason } = req.body;
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  if (!row.iccid) return res.status(400).json({ ok: false, msg: 'Chưa đăng ký thiết bị' });
+  if (row.hard_lock) return res.status(423).json({ ok: false, msg: 'Key đã khóa cứng. Liên hệ admin.', hardLock: true });
+  if (row.iccid === iccid && row.meid === meid) return res.json({ ok: true, msg: 'Trùng thiết bị hiện tại', deviceId: makeDeviceId(iccid, meid) });
+  if (row.change_count >= row.max_changes) return res.status(429).json({ ok: false, msg: `Đã đổi tối đa (${row.max_changes} lần)`, changeCount: row.change_count, maxChanges: row.max_changes });
+  if (q.findByDevice.get(iccid, meid, row.key)) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết với key khác' });
+
+  const oldDeviceId = makeDeviceId(row.iccid, row.meid);
+  db.transaction(() => {
+    addHistory(row.key, 'CHANGE', { from: oldDeviceId, to: makeDeviceId(iccid, meid), reason: reason || '' });
+    q.change.run({ key: row.key, iccid, meid, deviceName: deviceName || row.device_name || 'Device' });
+  })();
+  const fresh = q.getKey.get(row.key);
+  const { accessToken, refreshToken } = issueTokens(fresh);
+  bump('device_changed');
+  res.json({ ok: true, msg: 'Đổi thiết bị OK', accessToken, refreshToken, oldDeviceId, newDeviceId: makeDeviceId(iccid, meid), changeCount: fresh.change_count, maxChanges: fresh.max_changes, remainChanges: remainChanges(fresh) });
 });
 
-app.post('/api/admin/list-keys', requireAdmin, (req, res) => {
-  const { filter } = req.body || {};
-  let keys = KEYS_DB.keys.map(k => ({
-    key: k.key, plan: k.plan, used: k.used, hardLock: !!k.hardLock,
-    bound: !!(k.iccid && k.meid), deviceName: k.deviceName,
-    deviceId: k.iccid ? makeDeviceId(k.iccid, k.meid) : null,
-    expiresAt: k.expiresAt,
-    remainDays: k.expiresAt ? Math.max(0, Math.ceil((new Date(k.expiresAt).getTime() - Date.now()) / 86400000)) : null,
-    changeCount: k.changeCount || 0, maxChanges: k.maxChanges,
-    registeredAt: k.registeredAt
+/* =====================================================================
+ * 7. FEATURE FLAGS
+ * ===================================================================== */
+const getFeatureRows     = db.prepare('SELECT feature_id, enabled, config FROM features WHERE device_id = ?');
+const upsertFeature      = db.prepare(`INSERT INTO features (device_id, feature_id, enabled, config, updated_at)
+  VALUES (@deviceId, @featureId, @enabled, @config, @now)
+  ON CONFLICT(device_id, feature_id) DO UPDATE SET enabled = excluded.enabled,
+    config = COALESCE(excluded.config, features.config), updated_at = excluded.updated_at`);
+const upsertFeatureConfig = db.prepare(`INSERT INTO features (device_id, feature_id, enabled, config, updated_at)
+  VALUES (@deviceId, @featureId, 0, @config, @now)
+  ON CONFLICT(device_id, feature_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`);
+
+const canUse = (plan, featureId) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[FEATURES[featureId].plan] ?? 0);
+
+app.get('/api/features', requireAuth, (req, res) => {
+  const saved = Object.fromEntries(getFeatureRows.all(req.deviceId).map(r => [r.feature_id, r]));
+  const features = Object.entries(FEATURES).map(([id, f]) => ({
+    id, description: f.description, requiredPlan: f.plan,
+    available: canUse(req.license.plan, id),
+    enabled: !!saved[id]?.enabled && canUse(req.license.plan, id),
+    config: saved[id]?.config ? JSON.parse(saved[id].config) : null
   }));
-  if (filter === 'active')   keys = keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() > Date.now());
-  if (filter === 'expired')  keys = keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() <= Date.now());
-  if (filter === 'unbound')  keys = keys.filter(k => !k.bound);
-  if (filter === 'bound')    keys = keys.filter(k => k.bound);
-  if (filter === 'hardlock') keys = keys.filter(k => k.hardLock);
-  res.json({ ok: true, total: keys.length, keys });
+  res.json({ ok: true, plan: req.license.plan, features });
 });
 
-app.post('/api/admin/gen-keys', requireAdmin, (req, res) => {
-  const { count = 1, plan = 'VIP', durationDays = 30, hardLock = true, maxChanges = 0, prefix = 'ASTRA' } = req.body || {};
-  if (count < 1 || count > 500) return res.status(400).json({ ok: false, msg: 'count 1-500' });
-  if (!['VIP', 'PRO', 'FREE', 'CUSTOM'].includes(plan)) return res.status(400).json({ ok: false, msg: 'plan sai' });
-  const newKeys = [];
-  let attempts = 0;
-  while (newKeys.length < count && attempts < count * 10) {
-    attempts++;
-    const keyStr = generateKeyString(prefix, plan);
-    if (KEYS_DB.keys.find(k => k.key === keyStr)) continue;
-    newKeys.push({
-      key: keyStr, plan, durationDays: parseInt(durationDays) || 30,
-      used: false, hwid: null, iccid: null, meid: null, deviceName: null,
-      expiresAt: null, changeCount: 0, maxChanges: hardLock ? 0 : (parseInt(maxChanges) || 3),
-      hardLock: !!hardLock, registeredAt: null, history: [],
-      createdAt: new Date().toISOString()
-    });
+app.post('/api/features/toggle', requireAuth, validate(S.toggle), (req, res) => {
+  const { featureId, enabled, config } = req.body;
+  if (!FEATURES[featureId]) return res.status(400).json({ ok: false, msg: 'Tính năng không tồn tại' });
+  if (!canUse(req.license.plan, featureId)) return res.status(403).json({ ok: false, msg: `Gói ${req.license.plan} cần nâng lên ${FEATURES[featureId].plan}` });
+  upsertFeature.run({ deviceId: req.deviceId, featureId, enabled: enabled ? 1 : 0, config: config ? JSON.stringify(config) : null, now: Date.now() });
+  res.json({ ok: true, featureId, enabled });
+});
+
+app.post('/api/features/config', requireAuth, validate(S.featureConfig), (req, res) => {
+  const { featureId, config } = req.body;
+  if (!FEATURES[featureId]) return res.status(400).json({ ok: false, msg: 'Tính năng không tồn tại' });
+  if (!canUse(req.license.plan, featureId)) return res.status(403).json({ ok: false, msg: `Gói ${req.license.plan} cần nâng lên ${FEATURES[featureId].plan}` });
+  upsertFeatureConfig.run({ deviceId: req.deviceId, featureId, config: JSON.stringify(config), now: Date.now() });
+  res.json({ ok: true, msg: 'Đã cập nhật config', config });
+});
+
+/* =====================================================================
+ * 8. MATCH & LEADERBOARD
+ * ===================================================================== */
+const insertMatch = db.prepare(`INSERT INTO matches (id, device_id, device_name, plan, category, result, kills, deaths, assists, duration, session_id, timestamp, idempotency_key)
+  VALUES (@id, @deviceId, @deviceName, @plan, @category, @result, @kills, @deaths, @assists, @duration, @sessionId, @timestamp, @idem)`);
+const trimMatches = db.prepare(`DELETE FROM matches WHERE device_id = ? AND id NOT IN
+  (SELECT id FROM matches WHERE device_id = ? ORDER BY timestamp DESC LIMIT 1000)`);
+
+app.post('/api/match/save', requireAuth, validate(S.matchSave), (req, res) => {
+  const b = req.body;
+  const idem = b.idempotencyKey || req.headers['idempotency-key'] || null;
+
+  /* Idempotency: nếu đã có match với key này thì trả lại luôn */
+  if (idem) {
+    const existing = db.prepare('SELECT id FROM matches WHERE device_id = ? AND idempotency_key = ?').get(req.deviceId, idem);
+    if (existing) return res.json({ ok: true, msg: 'Đã lưu trước đó (idempotent)', matchId: existing.id, idempotent: true });
   }
-  KEYS_DB.keys.push(...newKeys);
-  saveDB();
-  log('info', 'gen_keys', { ip: req.ip, count: newKeys.length, plan, audit: true });
-  return res.json({ ok: true, msg: `Tạo ${newKeys.length} key`, count: newKeys.length, keys: newKeys.map(k => k.key) });
-});
 
-app.post('/api/admin/delete-keys', requireAdmin, (req, res) => {
-  const { keys = [] } = req.body || {};
-  if (!Array.isArray(keys) || !keys.length) return res.status(400).json({ ok: false, msg: 'Cần mảng "keys"' });
-  const set = new Set(keys);
-  const removed = [];
-  KEYS_DB.keys = KEYS_DB.keys.filter(k => { if (set.has(k.key)) { removed.push(k.key); return false; } return true; });
-  saveDB();
-  log('info', 'delete_keys', { ip: req.ip, count: removed.length, audit: true });
-  return res.json({ ok: true, msg: `Xóa ${removed.length} key`, removed, remain: KEYS_DB.keys.length });
-});
-
-app.post('/api/admin/stats', requireAdmin, (req, res) => {
-  const now = Date.now();
-  const total = KEYS_DB.keys.length;
-  const active = KEYS_DB.keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() > now).length;
-  const expired = KEYS_DB.keys.filter(k => k.expiresAt && new Date(k.expiresAt).getTime() <= now).length;
-  const unused = KEYS_DB.keys.filter(k => !k.used).length;
-  const bound = KEYS_DB.keys.filter(k => k.iccid && k.meid).length;
-  const hardLocked = KEYS_DB.keys.filter(k => k.hardLock).length;
-  const byPlan = {};
-  KEYS_DB.keys.forEach(k => byPlan[k.plan] = (byPlan[k.plan] || 0) + 1);
-  res.json({ ok: true, total, active, expired, unused, bound, hardLocked, byPlan, uptime: Math.floor(process.uptime()), totalMatches: MATCHES_DB.matches.length, totalReplays: REPLAYS_DB.replays.length, mem: process.memoryUsage().rss });
-});
-
-app.post('/api/admin/backup', requireAdmin, (req, res) => {
-  const backup = { timestamp: new Date().toISOString(), version: '4.0.0', keys: KEYS_DB, matches: MATCHES_DB, replays: REPLAYS_DB, configs: CONFIGS_DB, modStates: MOD_STATES };
-  log('info', 'backup', { ip: req.ip, audit: true });
-  return res.json({ ok: true, backup });
-});
-
-app.post('/api/admin/restore', requireAdmin, (req, res) => {
-  const { backup } = req.body || {};
-  if (!backup || !backup.keys) return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ' });
-  if (backup.keys)      { KEYS_DB = backup.keys; saveDB(); }
-  if (backup.matches)   { MATCHES_DB = backup.matches; saveMatches(); }
-  if (backup.replays)   { REPLAYS_DB = backup.replays; saveReplays(); }
-  if (backup.configs)   { CONFIGS_DB = backup.configs; saveConfigs(); }
-  if (backup.modStates) { MOD_STATES = backup.modStates; saveModStates(); }
-  log('info', 'restore', { ip: req.ip, audit: true });
-  return res.json({ ok: true, msg: 'Đã restore' });
-});
-
-/* ---------------------------------------------------------------------
- * 11. MOD STATE ROUTES
- * ------------------------------------------------------------------- */
-app.post('/api/mod/toggle', requireBoundDevice, (req, res) => {
-  const { modId, enabled, config } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-
-  if (!MOD_PLAN_REQUIRED[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
-
-  const userRank = PLAN_RANK[found.plan] ?? 0;
-  const requiredRank = PLAN_RANK[MOD_PLAN_REQUIRED[modId]] ?? 0;
-  if (userRank < requiredRank) return res.status(403).json({ ok: false, msg: `Gói ${found.plan} cần ${MOD_PLAN_REQUIRED[modId]}` });
-
-  const state = getModState(deviceId);
-  state[modId] = !!enabled;
-  if (config) state.configs[modId] = config;
-  state.lastUpdate = Date.now();
-  saveModStates();
-
-  log('info', 'mod_toggle', { deviceId, modId, enabled: !!enabled });
-
-  return res.json({ ok: true, msg: `${enabled ? 'BẬT' : 'TẮT'} ${modId}`, modId, enabled: !!enabled, config: state.configs[modId] || null });
-});
-
-app.post('/api/mod/status', requireBoundDevice, (req, res) => {
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  const state = getModState(deviceId);
-  return res.json({ ok: true, state });
-});
-
-app.post('/api/mod/config', requireBoundDevice, (req, res) => {
-  const { modId, config } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  if (!MOD_PLAN_REQUIRED[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
-  const state = getModState(deviceId);
-  state.configs[modId] = config || {};
-  state.lastUpdate = Date.now();
-  saveModStates();
-  return res.json({ ok: true, msg: 'Đã cập nhật config', config: state.configs[modId] });
-});
-
-/* ---------------------------------------------------------------------
- * 12. INJECT — thêm nonce chống replay
- * ------------------------------------------------------------------- */
-const usedNonces = new Map(); // sid -> timestamp
-setInterval(() => {
-  const cutoff = Date.now() - 10 * 60_000;
-  for (const [sid, ts] of usedNonces) if (ts < cutoff) usedNonces.delete(sid);
-}, 60_000).unref();
-
-app.post('/api/inject', injectLimiter, requireBoundDevice, (req, res) => {
-  const { game, timestamp } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  const state = getModState(deviceId);
-
-  if (timestamp && Math.abs(Date.now() - timestamp) > 60_000) return res.status(400).json({ ok: false, msg: 'Request hết hạn' });
-  if (!SUPPORTED_GAMES.includes(game)) return res.status(400).json({ ok: false, msg: 'Game không hỗ trợ' });
-
-  const activeMods = Object.keys(MOD_PLAN_REQUIRED).filter(m => state[m] === true);
-  if (!activeMods.length) return res.status(400).json({ ok: false, msg: 'Chưa bật mod nào. Bật ít nhất 1 mod trước khi inject.' });
-
-  const userRank = PLAN_RANK[found.plan] ?? 0;
-  const invalidMods = activeMods.filter(m => { const need = MOD_PLAN_REQUIRED[m]; return need && userRank < PLAN_RANK[need]; });
-  if (invalidMods.length) return res.status(403).json({ ok: false, msg: `Gói ${found.plan} không dùng: ${invalidMods.join(', ')}`, invalidMods });
-
-  const config = {};
-  activeMods.forEach(m => { config[m] = state.configs[m] || {}; });
-
-  const sid = crypto.randomBytes(16).toString('hex');
-  const ts = Date.now();
-  const sig = crypto.createHmac('sha256', SECRET)
-    .update(JSON.stringify({ game, mods: activeMods, config, sid, ts, deviceId }))
-    .digest('hex').substring(0, 16);
-
-  usedNonces.set(sid, ts);
-
-  const payload = { sid, game, mods: activeMods, config, deviceId, plan: found.plan, ts, sig };
-  const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64');
-
-  log('info', 'inject', { deviceId, game, mods: activeMods });
-
-  return res.json({ ok: true, msg: `Inject OK (${activeMods.length} mods)`, payloadBase64, sid, mods: activeMods, config, deviceId, expiresIn: 300 });
-});
-
-/* ---------------------------------------------------------------------
- * 13. AIMLOCK
- * ------------------------------------------------------------------- */
-app.post('/api/aimlock', aimlockLimiter, requireBoundDevice, (req, res) => {
-  const { touchX, touchY, targets = [] } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  const state = getModState(deviceId);
-
-  if (touchX === undefined || touchY === undefined) return res.status(400).json({ ok: false, msg: 'Thiếu touchX/Y' });
-
-  if (!state.aimbot) return res.json({ ok: true, active: false, msg: 'Aimbot tắt', processed: { x: touchX, y: touchY } });
-  if (!Array.isArray(targets) || !targets.length) return res.json({ ok: true, active: true, noTarget: true, processed: { x: touchX, y: touchY } });
-
-  const cfg = state.configs.aimbot || {};
-  const fov = Math.min(1000, Math.max(10, cfg.fov || 200));
-  const smooth = Math.min(1, Math.max(0, (cfg.smooth || 50) / 100));
-  const bone = ['head', 'chest', 'body'].includes(cfg.bone) ? cfg.bone : 'chest';
-
-  const cx = 540, cy = 1200;
-  let best = null, bestDist = Infinity;
-  targets.slice(0, 50).forEach(t => {
-    if (typeof t.x !== 'number' || typeof t.y !== 'number') return;
-    const d = Math.hypot(t.x - cx, t.y - cy);
-    if (d < bestDist && d < fov) { bestDist = d; best = t; }
-  });
-
-  if (!best) return res.json({ ok: true, active: true, noTarget: true, processed: { x: touchX, y: touchY } });
-
-  const boneY = { head: best.y - 20, chest: best.y, body: best.y + 30 }[bone] || best.y;
-  const finalX = touchX + (best.x - touchX) * (1 - smooth * 0.5);
-  const finalY = touchY + (boneY - touchY) * (1 - smooth * 0.5);
-
-  return res.json({
-    ok: true, active: true,
-    original: { x: touchX, y: touchY },
-    processed: { x: Math.round(finalX), y: Math.round(finalY) },
-    target: { x: Math.round(best.x), y: Math.round(best.y), distance: Math.round(bestDist), bone },
-    config: { fov, smooth: smooth * 100, bone }
-  });
-});
-
-/* ---------------------------------------------------------------------
- * 14. SPEED / ANTIBAN
- * ------------------------------------------------------------------- */
-app.post('/api/speed', requireBoundDevice, (req, res) => {
-  const { deltaTime, baseSpeed } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  const state = getModState(deviceId);
-
-  if (!state.speed) return res.json({ ok: true, active: false, speed: baseSpeed || 1 });
-
-  const cfg = state.configs.speed || {};
-  const multiplier = Math.min(5, Math.max(1, cfg.multiplier || 1.5));
-  return res.json({ ok: true, active: true, baseSpeed: baseSpeed || 1, multiplier, speed: (baseSpeed || 1) * multiplier });
-});
-
-app.post('/api/antiban/check', requireBoundDevice, (req, res) => {
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  const state = getModState(deviceId);
-
-  if (!state.antiban) return res.json({ ok: true, active: false, level: 'off' });
-
-  const cfg = state.configs.antiban || {};
-  return res.json({
-    ok: true, active: true,
-    level: cfg.level || 'medium',
-    features: { spoofMAC: cfg.spoofMAC !== false, hideRoot: cfg.hideRoot !== false, cleanMemory: true },
-    timestamp: Date.now()
-  });
-});
-
-/* ---------------------------------------------------------------------
- * 15. MATCH / LEADERBOARD
- * ------------------------------------------------------------------- */
-app.post('/api/match/save', requireBoundDevice, (req, res) => {
-  const { game, result, kills, deaths, assists, duration, mods, sessionId } = req.body || {};
-  const found = req.boundKey;
-  if (!game || !result) return res.status(400).json({ ok: false, msg: 'Thiếu game/result' });
   const match = {
     id: 'M-' + crypto.randomBytes(8).toString('hex'),
-    deviceId: makeDeviceId(found.iccid, found.meid),
-    deviceName: found.deviceName, plan: found.plan, game, result,
-    kills: parseInt(kills) || 0, deaths: parseInt(deaths) || 0, assists: parseInt(assists) || 0,
-    duration: parseInt(duration) || 0, mods: Array.isArray(mods) ? mods.slice(0, 20) : [], sessionId: sessionId || null,
-    timestamp: Date.now(), date: new Date().toISOString()
+    deviceId: req.deviceId, deviceName: req.license.device_name, plan: req.license.plan,
+    category: b.category, result: b.result, kills: b.kills, deaths: b.deaths, assists: b.assists,
+    duration: b.duration, sessionId: b.sessionId || null, timestamp: Date.now(), idem
   };
-  MATCHES_DB.matches.unshift(match);
-  if (MATCHES_DB.matches.length > 10000) MATCHES_DB.matches.length = 10000;
-  saveMatches();
-  return res.json({ ok: true, msg: 'Đã lưu match', matchId: match.id, match });
+  db.transaction(() => { insertMatch.run(match); trimMatches.run(req.deviceId, req.deviceId); })();
+  bump('match_saved');
+  res.json({ ok: true, msg: 'Đã lưu match', matchId: match.id });
 });
 
-app.post('/api/match/history', (req, res) => {
-  const { key, limit = 50 } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
-  const lim = Math.min(200, Math.max(1, parseInt(limit) || 50));
-  const matches = MATCHES_DB.matches.filter(m => m.deviceId === deviceId).slice(0, lim);
-  return res.json({ ok: true, total: matches.length, matches });
+app.post('/api/match/history', requireAuth, validate(S.history), (req, res) => {
+  const rows = db.prepare('SELECT * FROM matches WHERE device_id = ? ORDER BY timestamp DESC LIMIT ?').all(req.deviceId, req.body.limit);
+  res.json({ ok: true, total: rows.length, matches: rows });
 });
 
-app.post('/api/leaderboard', (req, res) => {
-  const { game, metric = 'kills', period = 'all', limit = 20 } = req.body || {};
-  const now = Date.now();
-  const periods = { day: 86400000, week: 7 * 86400000, month: 30 * 86400000, all: Infinity };
-  const cutoff = now - (periods[period] || Infinity);
-  let matches = MATCHES_DB.matches.filter(m => m.timestamp >= cutoff);
-  if (game) matches = matches.filter(m => m.game === game);
-  const byDevice = {};
-  matches.forEach(m => {
-    if (!byDevice[m.deviceId]) byDevice[m.deviceId] = { deviceId: m.deviceId, deviceName: m.deviceName, plan: m.plan, kills: 0, deaths: 0, wins: 0, matches: 0 };
-    byDevice[m.deviceId].kills += m.kills;
-    byDevice[m.deviceId].deaths += m.deaths;
-    byDevice[m.deviceId].wins += m.result === 'win' ? 1 : 0;
-    byDevice[m.deviceId].matches += 1;
-  });
-  const sorted = Object.values(byDevice).sort((a, b) => b[metric] - a[metric]).slice(0, Math.min(100, parseInt(limit) || 20));
-  return res.json({ ok: true, metric, period, total: sorted.length, leaderboard: sorted.map((d, i) => ({ rank: i + 1, ...d, kd: d.deaths > 0 ? (d.kills / d.deaths).toFixed(2) : d.kills })) });
-});
-
-/* ---------------------------------------------------------------------
- * 16. REPLAY
- * ------------------------------------------------------------------- */
-app.post('/api/replay/save', requireBoundDevice, (req, res) => {
-  const { matchId, events } = req.body || {};
-  const found = req.boundKey;
-  if (!matchId || !events) return res.status(400).json({ ok: false, msg: 'Thiếu matchId/events' });
-  const replay = {
-    id: 'R-' + crypto.randomBytes(8).toString('hex'),
-    matchId, deviceId: makeDeviceId(found.iccid, found.meid),
-    events: Array.isArray(events) ? events.slice(0, 1000) : [],
-    timestamp: Date.now()
-  };
-  REPLAYS_DB.replays.unshift(replay);
-  if (REPLAYS_DB.replays.length > 1000) REPLAYS_DB.replays.length = 1000;
-  saveReplays();
-  return res.json({ ok: true, msg: 'Đã lưu replay', replayId: replay.id });
-});
-
-app.post('/api/replay/get', (req, res) => {
-  const { replayId, matchId } = req.body || {};
-  let replay = null;
-  if (replayId) replay = REPLAYS_DB.replays.find(r => r.id === replayId);
-  if (matchId && !replay) replay = REPLAYS_DB.replays.find(r => r.matchId === matchId);
-  if (!replay) return res.status(404).json({ ok: false, msg: 'Không tìm thấy' });
-  return res.json({ ok: true, replay });
-});
-
-app.post('/api/replay/list', (req, res) => {
-  const { key, limit = 20 } = req.body || {};
-  const { found, error } = findValidKey(key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
-  const lim = Math.min(100, Math.max(1, parseInt(limit) || 20));
-  const replays = REPLAYS_DB.replays.filter(r => r.deviceId === deviceId).slice(0, lim).map(r => ({ id: r.id, matchId: r.matchId, timestamp: r.timestamp, eventCount: r.events.length }));
-  return res.json({ ok: true, total: replays.length, replays });
-});
-
-/* ---------------------------------------------------------------------
- * 17. CONFIG SYNC
- * ------------------------------------------------------------------- */
-app.post('/api/config/save', requireBoundDevice, (req, res) => {
-  const { config } = req.body || {};
-  const found = req.boundKey;
-  const deviceId = makeDeviceId(found.iccid, found.meid);
-  if (!config || typeof config !== 'object') return res.status(400).json({ ok: false, msg: 'Thiếu config' });
-  CONFIGS_DB.configs[deviceId] = { config, updatedAt: Date.now() };
-  saveConfigs();
-  return res.json({ ok: true, msg: 'Đã lưu config' });
-});
-
-app.post('/api/config/load', (req, res) => {
-  const { found, error } = findValidKey(req.body && req.body.key);
-  if (error) return res.status(error.code).json({ ok: false, msg: error.msg });
-  const deviceId = found.iccid ? makeDeviceId(found.iccid, found.meid) : null;
-  const entry = CONFIGS_DB.configs[deviceId];
-  if (!entry) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
-  return res.json({ ok: true, config: entry.config, updatedAt: entry.updatedAt });
-});
-
-/* ---------------------------------------------------------------------
- * 18. HEALTH / STATUS
- * ------------------------------------------------------------------- */
-app.get('/api/status', (req, res) => {
+app.post('/api/leaderboard', validate(S.leaderboard), (req, res) => {
+  const { category, metric, period, limit } = req.body;
+  const periods = { day: 86400000, week: 7 * 86400000, month: 30 * 86400000 };
+  const cutoff = period === 'all' ? 0 : Date.now() - periods[period];
+  const params = [cutoff];
+  let where = 'timestamp >= ?';
+  if (category) { where += ' AND category = ?'; params.push(category); }
+  params.push(limit);
+  const rows = db.prepare(`SELECT device_id, MAX(device_name) AS device_name, MAX(plan) AS plan,
+      SUM(kills) AS kills, SUM(deaths) AS deaths, SUM(result = 'win') AS wins, COUNT(*) AS matches
+    FROM matches WHERE ${where} GROUP BY device_id ORDER BY ${metric} DESC LIMIT ?`).all(...params);
   res.json({
-    online: true, version: '4.0.0-ASTRA',
-    totalKeys: KEYS_DB.keys.length,
-    hardLockedKeys: KEYS_DB.keys.filter(k => k.hardLock).length,
-    totalMatches: MATCHES_DB.matches.length,
-    totalReplays: REPLAYS_DB.replays.length,
-    activeModStates: Object.keys(MOD_STATES.states).length,
-    uptime: Math.floor(process.uptime()),
-    supportedGames: SUPPORTED_GAMES,
-    modRegistry: MOD_PLAN_REQUIRED,
-    serverTime: new Date().toISOString()
+    ok: true, metric, period, total: rows.length,
+    leaderboard: rows.map((d, i) => ({
+      rank: i + 1, player: d.device_name || 'Player', plan: d.plan, tag: d.device_id.slice(0, 6),
+      kills: d.kills, deaths: d.deaths, wins: d.wins, matches: d.matches,
+      kd: d.deaths > 0 ? +(d.kills / d.deaths).toFixed(2) : d.kills
+    }))
   });
 });
 
-// Health check riêng cho load balancer
-app.get('/healthz', (req, res) => res.json({ ok: true, uptime: process.uptime() }));
+/* =====================================================================
+ * 9. REPLAY
+ * ===================================================================== */
+app.post('/api/replay/save', requireAuth, validate(S.replaySave), (req, res) => {
+  const { matchId, events } = req.body;
+  const owns = db.prepare('SELECT 1 FROM matches WHERE id = ? AND device_id = ?').get(matchId, req.deviceId);
+  if (!owns) return res.status(404).json({ ok: false, msg: 'Match không tồn tại' });
+  const id = 'R-' + crypto.randomBytes(8).toString('hex');
+  db.transaction(() => {
+    db.prepare('INSERT INTO replays (id, match_id, device_id, events, timestamp) VALUES (?, ?, ?, ?, ?)')
+      .run(id, matchId, req.deviceId, JSON.stringify(events), Date.now());
+    db.prepare(`DELETE FROM replays WHERE device_id = ? AND id NOT IN
+      (SELECT id FROM replays WHERE device_id = ? ORDER BY timestamp DESC LIMIT 100)`).run(req.deviceId, req.deviceId);
+  })();
+  bump('replay_saved');
+  res.json({ ok: true, msg: 'Đã lưu replay', replayId: id });
+});
 
-/* ---------------------------------------------------------------------
- * 19. ERROR HANDLER — không leak stack trace
- * ------------------------------------------------------------------- */
+app.post('/api/replay/get', requireAuth, validate(S.replayGet), (req, res) => {
+  const { replayId, matchId } = req.body;
+  const row = replayId
+    ? db.prepare('SELECT * FROM replays WHERE id = ? AND device_id = ?').get(replayId, req.deviceId)
+    : db.prepare('SELECT * FROM replays WHERE match_id = ? AND device_id = ?').get(matchId, req.deviceId);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Không tìm thấy' });
+  res.json({ ok: true, replay: { id: row.id, matchId: row.match_id, events: JSON.parse(row.events), timestamp: row.timestamp } });
+});
+
+app.post('/api/replay/list', requireAuth, validate(S.history), (req, res) => {
+  const rows = db.prepare('SELECT id, match_id, timestamp, events FROM replays WHERE device_id = ? ORDER BY timestamp DESC LIMIT ?').all(req.deviceId, req.body.limit);
+  res.json({ ok: true, total: rows.length, replays: rows.map(r => ({ id: r.id, matchId: r.match_id, timestamp: r.timestamp, eventCount: JSON.parse(r.events).length })) });
+});
+
+/* =====================================================================
+ * 10. CONFIG SYNC
+ * ===================================================================== */
+app.post('/api/config/save', requireAuth, validate(S.configSave), (req, res) => {
+  db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
+    .run(req.deviceId, JSON.stringify(req.body.config), Date.now());
+  res.json({ ok: true, msg: 'Đã lưu config' });
+});
+
+app.get('/api/config/load', requireAuth, (req, res) => {
+  const row = db.prepare('SELECT config, updated_at FROM configs WHERE device_id = ?').get(req.deviceId);
+  if (!row) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
+  res.json({ ok: true, config: JSON.parse(row.config), updatedAt: row.updated_at });
+});
+
+/* =====================================================================
+ * 11. ADMIN ROUTES
+ * ===================================================================== */
+const admin = express.Router();
+admin.use(adminLimiter, requireAdmin);
+
+admin.post('/unbind', validate(S.unbind), (req, res) => {
+  const row = q.getKey.get(req.body.key);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+  if (!row.iccid) return res.json({ ok: true, msg: 'Chưa liên kết' });
+  const oldDeviceId = makeDeviceId(row.iccid, row.meid);
+  db.transaction(() => {
+    addHistory(row.key, 'UNBIND', { deviceId: oldDeviceId, hardLock: !!row.hard_lock });
+    q.unbind.run(row.key);
+    if (req.body.resetHardLock === true) { q.setHardLock.run(0, row.key); addHistory(row.key, 'RESET_HARDLOCK'); }
+  })();
+  auditLog('UNBIND', { ip: req.ip, key: row.key });
+  res.json({ ok: true, msg: 'Đã unbind', oldDeviceId, hardLock: req.body.resetHardLock === true ? false : !!row.hard_lock });
+});
+
+admin.post('/set-hardlock', validate(S.setHardLock), (req, res) => {
+  const row = q.getKey.get(req.body.key);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+  q.setHardLock.run(req.body.hardLock ? 1 : 0, row.key);
+  addHistory(row.key, 'SET_HARDLOCK', { from: !!row.hard_lock, to: req.body.hardLock });
+  auditLog('SET_HARDLOCK', { ip: req.ip, key: row.key, to: req.body.hardLock });
+  res.json({ ok: true, msg: `Đã ${req.body.hardLock ? 'bật' : 'tắt'} khóa cứng`, hardLock: req.body.hardLock });
+});
+
+admin.post('/reset-changes', validate(S.key), (req, res) => {
+  const row = q.getKey.get(req.body.key);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+  q.resetChanges.run(row.key);
+  addHistory(row.key, 'RESET_CHANGES');
+  res.json({ ok: true, msg: 'Đã reset' });
+});
+
+admin.post('/renew', validate(S.renew), (req, res) => {
+  const row = q.getKey.get(req.body.key);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+  const base = row.expires_at ? Math.max(Date.now(), new Date(row.expires_at).getTime()) : Date.now();
+  const newExp = new Date(base + req.body.addDays * 86400000).toISOString();
+  q.renew.run({ key: row.key, add: req.body.addDays, newExp, now: new Date().toISOString() });
+  addHistory(row.key, 'RENEW', { addDays: req.body.addDays, newExpiresAt: newExp });
+  auditLog('RENEW', { ip: req.ip, key: row.key, addDays: req.body.addDays });
+  const fresh = q.getKey.get(row.key);
+  res.json({ ok: true, msg: `Đã cộng ${req.body.addDays} ngày`, expiresAt: fresh.expires_at, renewCount: fresh.renew_count });
+});
+
+admin.post('/list-keys', validate(S.listKeys), (req, res) => {
+  const { filter, limit, offset } = req.body;
+  const now = new Date().toISOString();
+  const conds = { active: 'expires_at > @now', expired: 'expires_at <= @now', unbound: 'iccid IS NULL', bound: 'iccid IS NOT NULL', hardlock: 'hard_lock = 1' };
+  const where = filter ? `WHERE ${conds[filter]}` : '';
+  const total = db.prepare(`SELECT COUNT(*) c FROM keys ${where}`).get({ now }).c;
+  const rows = db.prepare(`SELECT * FROM keys ${where} ORDER BY created_at DESC LIMIT @limit OFFSET @offset`).all({ now, limit, offset });
+  res.json({
+    ok: true, total,
+    keys: rows.map(k => ({
+      key: k.key, plan: k.plan, used: !!k.used, hardLock: !!k.hard_lock,
+      bound: !!k.iccid, deviceName: k.device_name, deviceId: makeDeviceId(k.iccid, k.meid),
+      expiresAt: k.expires_at,
+      remainDays: k.expires_at ? Math.max(0, Math.ceil((new Date(k.expires_at).getTime() - Date.now()) / 86400000)) : null,
+      changeCount: k.change_count, maxChanges: k.max_changes, registeredAt: k.registered_at,
+      renewCount: k.renew_count, lastRenewAt: k.last_renew_at
+    }))
+  });
+});
+
+admin.post('/gen-keys', validate(S.genKeys), (req, res) => {
+  const { count, plan, durationDays, hardLock, maxChanges, prefix } = req.body;
+  const createdAt = new Date().toISOString();
+  const created = [];
+  db.transaction(() => {
+    let attempts = 0;
+    while (created.length < count && attempts < count * 10) {
+      attempts++;
+      const key = generateKeyString(prefix, plan);
+      const r = q.insertKey.run({ key, plan, durationDays, maxChanges: hardLock ? 0 : maxChanges, hardLock: hardLock ? 1 : 0, createdAt });
+      if (r.changes === 1) created.push(key);
+    }
+  })();
+  auditLog('GEN_KEYS', { ip: req.ip, count: created.length, plan });
+  res.json({ ok: true, msg: `Đã tạo ${created.length} key`, count: created.length, keys: created });
+});
+
+admin.post('/delete-keys', validate(S.deleteKeys), (req, res) => {
+  let removed = 0;
+  db.transaction(() => { req.body.keys.forEach(k => { removed += q.deleteKey.run(k).changes; }); })();
+  auditLog('DELETE_KEYS', { ip: req.ip, count: removed });
+  res.json({ ok: true, msg: `Đã xóa ${removed} key`, removed, remain: db.prepare('SELECT COUNT(*) c FROM keys').get().c });
+});
+
+admin.post('/key-history', validate(S.key), (req, res) => {
+  const rows = db.prepare('SELECT action, data, at FROM key_history WHERE key = ? ORDER BY id DESC LIMIT 200').all(req.body.key);
+  res.json({ ok: true, history: rows.map(r => ({ action: r.action, data: r.data ? JSON.parse(r.data) : null, at: r.at })) });
+});
+
+/* Admin quản lý feature per-user (bỏ qua giới hạn gói) */
+admin.post('/feature-set', validate(S.adminFeature), (req, res) => {
+  const { deviceId, featureId, enabled, config } = req.body;
+  if (!FEATURES[featureId]) return res.status(400).json({ ok: false, msg: 'Tính năng không tồn tại' });
+  upsertFeature.run({ deviceId, featureId, enabled: enabled ? 1 : 0, config: config ? JSON.stringify(config) : null, now: Date.now() });
+  auditLog('ADMIN_FEATURE_SET', { ip: req.ip, deviceId, featureId, enabled });
+  res.json({ ok: true, msg: 'Đã cập nhật', deviceId, featureId, enabled });
+});
+
+admin.post('/feature-list', validate(z.object({ deviceId: z.string().min(10).max(32) })), (req, res) => {
+  const rows = getFeatureRows.all(req.body.deviceId);
+  res.json({ ok: true, features: rows.map(r => ({ featureId: r.feature_id, enabled: !!r.enabled, config: r.config ? JSON.parse(r.config) : null })) });
+});
+
+admin.post('/stats', (req, res) => {
+  const now = new Date().toISOString();
+  const one = (sql, ...p) => db.prepare(sql).get(...p).c;
+  const byPlan = Object.fromEntries(db.prepare('SELECT plan, COUNT(*) c FROM keys GROUP BY plan').all().map(r => [r.plan, r.c]));
+  const topCategories = db.prepare('SELECT category, COUNT(*) c FROM matches GROUP BY category ORDER BY c DESC LIMIT 10').all();
+  res.json({
+    ok: true,
+    total: one('SELECT COUNT(*) c FROM keys'),
+    active: one('SELECT COUNT(*) c FROM keys WHERE expires_at > ?', now),
+    expired: one('SELECT COUNT(*) c FROM keys WHERE expires_at <= ?', now),
+    unused: one('SELECT COUNT(*) c FROM keys WHERE used = 0'),
+    bound: one('SELECT COUNT(*) c FROM keys WHERE iccid IS NOT NULL'),
+    hardLocked: one('SELECT COUNT(*) c FROM keys WHERE hard_lock = 1'),
+    byPlan, uptime: Math.floor(process.uptime()),
+    totalMatches: one('SELECT COUNT(*) c FROM matches'),
+    totalReplays: one('SELECT COUNT(*) c FROM replays'),
+    revokedTokens: one('SELECT COUNT(*) c FROM revoked_tokens'),
+    topCategories,
+    requests: metrics.requests, errors: metrics.errors,
+    counters: metrics.counters
+  });
+});
+
+admin.post('/backup', (req, res) => {
+  const tables = {};
+  Object.keys(TABLE_COLUMNS).forEach(t => { tables[t] = db.prepare(`SELECT * FROM ${t}`).all(); });
+  auditLog('BACKUP', { ip: req.ip });
+  res.json({ ok: true, backup: { version: VERSION, timestamp: new Date().toISOString(), tables } });
+});
+
+admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (req, res) => {
+  const { tables } = req.body.backup;
+  if (!Array.isArray(tables.keys)) return res.status(400).json({ ok: false, msg: 'Backup thiếu bảng keys' });
+
+  /* Validate trước — tránh xóa dữ liệu cũ rồi mới phát hiện lỗi */
+  try {
+    for (const [table, cols] of Object.entries(TABLE_COLUMNS)) {
+      const rows = tables[table] || [];
+      if (!Array.isArray(rows)) throw new Error(`Bảng ${table} không phải mảng`);
+      /* sample check 5 rows */
+      rows.slice(0, 5).forEach(r => { if (typeof r !== 'object') throw new Error(`Bảng ${table} có row không hợp lệ`); });
+    }
+  } catch (e) {
+    return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ: ' + e.message });
+  }
+
+  try {
+    db.transaction(() => {
+      for (const [table, cols] of Object.entries(TABLE_COLUMNS)) {
+        db.prepare(`DELETE FROM ${table}`).run();
+        const ins = db.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`);
+        for (const row of tables[table] || []) {
+          ins.run(Object.fromEntries(cols.map(c => [c, row[c] === undefined ? null : row[c]])));
+        }
+      }
+    })();
+  } catch (e) {
+    console.error('[RESTORE] failed:', e.message);
+    return res.status(500).json({ ok: false, msg: 'Restore thất bại: ' + e.message });
+  }
+  auditLog('RESTORE', { ip: req.ip });
+  res.json({ ok: true, msg: 'Đã restore' });
+});
+
+app.use('/api/admin', admin);
+
+/* =====================================================================
+ * 12. METRICS (Prometheus)
+ * ===================================================================== */
+app.get('/metrics', (req, res) => {
+  const now = new Date().toISOString();
+  const lines = [
+    '# HELP license_server_uptime_seconds Server uptime',
+    '# TYPE license_server_uptime_seconds gauge',
+    `license_server_uptime_seconds ${Math.floor((Date.now() - metrics.startAt) / 1000)}`,
+    '# HELP license_server_requests_total Total requests',
+    '# TYPE license_server_requests_total counter',
+    `license_server_requests_total ${metrics.requests}`,
+    '# HELP license_server_errors_total Total 5xx responses',
+    '# TYPE license_server_errors_total counter',
+    `license_server_errors_total ${metrics.errors}`,
+    '# HELP license_server_keys_total Total keys',
+    '# TYPE license_server_keys_total gauge',
+    `license_server_keys_total ${db.prepare('SELECT COUNT(*) c FROM keys').get().c}`,
+    '# HELP license_server_keys_active Active keys',
+    '# TYPE license_server_keys_active gauge',
+    `license_server_keys_active ${db.prepare('SELECT COUNT(*) c FROM keys WHERE expires_at > ?').get(now).c}`,
+    '# HELP license_server_matches_total Total matches',
+    '# TYPE license_server_matches_total counter',
+    `license_server_matches_total ${db.prepare('SELECT COUNT(*) c FROM matches').get().c}`
+  ];
+  for (const [k, v] of Object.entries(metrics.counters)) {
+    lines.push(`license_server_counter{name="${k}"} ${v}`);
+  }
+  res.set('Content-Type', 'text/plain; version=0.0.4');
+  res.send(lines.join('\n') + '\n');
+});
+
+/* =====================================================================
+ * 13. STATUS, 404, ERROR HANDLER
+ * ===================================================================== */
+app.get('/api/status', (req, res) => {
+  res.json({ online: true, version: VERSION, uptime: Math.floor(process.uptime()), serverTime: new Date().toISOString() });
+});
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+app.use((req, res) => res.status(404).json({ ok: false, msg: 'Không tìm thấy route' }));
+
+// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  if (err && err.type === 'entity.too.large') return res.status(413).json({ ok: false, msg: 'Payload quá lớn' });
-  log('error', 'unhandled', { id: req.id, err: err && err.message });
-  if (res.headersSent) return next(err);
-  res.status(500).json({ ok: false, msg: 'Lỗi server' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ ok: false, msg: 'JSON không hợp lệ' });
+  if (err.type === 'entity.too.large')   return res.status(413).json({ ok: false, msg: 'Body quá lớn' });
+  console.error('[ERROR]', err.message);
+  res.status(500).json({ ok: false, msg: 'Lỗi máy chủ' });
 });
 
-app.use((req, res) => res.status(404).json({ ok: false, msg: 'Not found' }));
+/* =====================================================================
+ * 14. DỌN DẸP & START
+ * ===================================================================== */
+const purge = () => {
+  const cutoff30d = new Date(Date.now() - 30 * 86400000).toISOString();
+  const r1 = db.prepare('DELETE FROM keys WHERE expires_at IS NOT NULL AND expires_at < ?').run(cutoff30d);
+  const r2 = q.purgeRevoked.run(Math.floor(Date.now() / 1000) - 86400);
+  if (r1.changes) console.log(`[CLEANUP] Xóa ${r1.changes} key hết hạn > 30 ngày`);
+  if (r2.changes) console.log(`[CLEANUP] Xóa ${r2.changes} revoked token hết hạn`);
+};
+const purgeTimer = setInterval(purge, 6 * 60 * 60 * 1000);
+purgeTimer.unref();
 
-/* ---------------------------------------------------------------------
- * 20. START + GRACEFUL SHUTDOWN
- * ------------------------------------------------------------------- */
+/* WAL checkpoint định kỳ để giảm file WAL */
+const checkpointTimer = setInterval(() => {
+  try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[WAL] checkpoint:', e.message); }
+}, 60 * 60 * 1000);
+checkpointTimer.unref();
+
 const server = app.listen(PORT, '0.0.0.0', () => {
-  log('info', 'server_start', {
-    version: '4.0.0', port: PORT,
-    keys: KEYS_DB.keys.length, matches: MATCHES_DB.matches.length, replays: REPLAYS_DB.replays.length,
-    env: NODE_ENV,
-    adminSecretDefault: SECRET === 'ASTRA_DEV_ONLY_SECRET'
-  });
+  const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 ASTRA Server v4.0 (${NODE_ENV})`);
-  console.log(`  🔑 Keys: ${KEYS_DB.keys.length} | 🎮 Matches: ${MATCHES_DB.matches.length}`);
-  console.log(`  🎮 Games: ${SUPPORTED_GAMES.length} | Mods: ${Object.keys(MOD_PLAN_REQUIRED).length}`);
-  console.log(`  🛡️  Admin: ${SECRET === 'ASTRA_DEV_ONLY_SECRET' ? '⚠️  DEV MODE' : '✓'}`);
+  console.log(`  🚀 License Server v${VERSION}`);
+  console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
+  console.log(`  💾 DB: ${DB_PATH}`);
+  console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Replays: ${n('replays')}`);
   console.log('==================================================');
 });
 
 function shutdown(signal) {
-  log('info', 'shutdown', { signal });
+  console.log(`\n${signal} received, shutting down...`);
   server.close(() => {
-    flushAllSync();
-    log('info', 'shutdown_done');
+    try { db.pragma('wal_checkpoint(TRUNCATE)'); db.close(); } catch {}
     process.exit(0);
   });
-  setTimeout(() => { flushAllSync(); process.exit(1); }, 10_000).unref();
+  setTimeout(() => process.exit(1), 10000).unref();
 }
 process.on('SIGINT',  () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException',  (e) => { log('error', 'uncaughtException',  { err: e.message, stack: e.stack }); flushAllSync(); process.exit(1); });
-process.on('unhandledRejection', (e) => { log('error', 'unhandledRejection', { err: String(e) }); });
+process.on('uncaughtException',  e => { console.error('[FATAL]', e); process.exit(1); });
+process.on('unhandledRejection', e => console.error('[REJECT]', e));
