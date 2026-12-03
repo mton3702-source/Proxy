@@ -2164,7 +2164,14 @@ admin.post('/push', validate(z.object({ title: z.string(), body: z.string() })),
 // 3. Blacklist
 db.exec('CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, value TEXT UNIQUE, reason TEXT, created_at INTEGER)');
 
-admin.post('/blacklist/add', validate(z.object({ type: z.enum(['ip','hwid']), value: z.string(), reason: z.string().optional() })), (req, res) => {
+// 3. Blacklist
+db.exec('CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, value TEXT UNIQUE, reason TEXT, created_at INTEGER)');
+
+admin.post('/blacklist/add', validate(z.object({ 
+    type: z.enum(['ip','hwid']), 
+    value: z.string(), 
+    reason: z.string().optional() 
+})), (req, res) => {
     db.prepare('INSERT OR IGNORE INTO blacklist (type, value, reason, created_at) VALUES (?, ?, ?, ?)').run(req.body.type, req.body.value, req.body.reason || 'Admin add', Date.now());
     res.json({ ok: true, msg: 'Đã thêm Blacklist' });
 });
@@ -2181,7 +2188,7 @@ admin.post('/blacklist/delete', validate(z.object({ id: z.coerce.number() })), (
 // 4. Health Check
 admin.post('/health', (req, res) => {
     const mem = process.memoryUsage();
-    res.json({ ok: true, uptime: process.uptime(), ram: Math.round(mem.rss / 1024 / 1024) + ' MB', cpu: process.cpuUsage(), dbSize: fs.statSync(DB_PATH).size, connections: q.liveHeartbeats.all(Date.now() - 120000).length });
+    res.json({ ok: true, uptime: process.uptime(), ram: Math.round(mem.rss / 1024 / 1024) + ' MB', cpu: process.cpuUsage(), connections: q.liveHeartbeats.all(Date.now() - 120000).length });
 });
 app.use('/api/admin', admin);
 /* =====================================================================
