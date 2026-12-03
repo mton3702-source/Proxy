@@ -2136,6 +2136,53 @@ admin.post('/crash/list', validate(z.object({ limit: limitSchema(100, 500) })), 
   res.json({ ok: true, total: rows.length, crashes: rows.map(c => ({ id: c.id, key: c.key, deviceId: c.device_id, appVersion: c.app_version, game: c.game, stack: c.stack, context: c.context ? JSON.parse(c.context) : null, createdAt: c.created_at })) });
 });
 
+/* ==========================================
+ * v8.0: ADMIN NÂNG CAO (API BỔ SUNG)
+ * ========================================== */
+
+// 1. Quản lý thiết bị
+admin.post('/devices/list', (req, res) => {
+    const rows = db.prepare('SELECT device_id, MAX(device_name) name, MAX(ip) ip, MAX(registered_at) time, MAX(key) key FROM keys WHERE iccid IS NOT NULL GROUP BY device_id ORDER BY time DESC LIMIT 100').all();
+    res.json({ ok: true, devices: rows });
+});
+
+admin.post('/devices/kick', validate(z.object({ key: z.string() })), (req, res) => {
+    const row = q.getKey.get(req.body.key);
+    if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+    db.prepare('UPDATE keys SET iccid = NULL, meid = NULL, device_name = NULL WHERE key = ?').run(row.key);
+    auditLog('KICK_DEVICE', { ip: req.ip, key: row.key });
+    res.json({ ok: true, msg: 'Đã kick thiết bị' });
+});
+
+// 2. Push Notification
+admin.post('/push', validate(z.object({ title: z.string(), body: z.string() })), (req, res) => {
+    const id = 'A-' + crypto.randomBytes(6).toString('hex');
+    q.insertAnn.run({ id, title: req.body.title, body: req.body.body, level: 'info', target: 'all', startsAt: Date.now(), expiresAt: Date.now() + 86400000, createdAt: Date.now() });
+    res.json({ ok: true, msg: 'Đã gửi thông báo' });
+});
+
+// 3. Blacklist
+db.exec('CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, value TEXT UNIQUE, reason TEXT, created_at INTEGER)');
+
+admin.post('/blacklist/add', validate(z.object({ type: z.enum(['ip','hwid']), value: z.string(), reason: z.string().optional() })), (req, res) => {
+    db.prepare('INSERT OR IGNORE INTO blacklist (type, value, reason, created_at) VALUES (?, ?, ?, ?)').run(req.body.type, req.body.value, req.body.reason || 'Admin add', Date.now());
+    res.json({ ok: true, msg: 'Đã thêm Blacklist' });
+});
+
+admin.post('/blacklist/list', (req, res) => {
+    res.json({ ok: true, list: db.prepare('SELECT * FROM blacklist ORDER BY created_at DESC').all() });
+});
+
+admin.post('/blacklist/delete', validate(z.object({ id: z.coerce.number() })), (req, res) => {
+    db.prepare('DELETE FROM blacklist WHERE id = ?').run(req.body.id);
+    res.json({ ok: true });
+});
+
+// 4. Health Check
+admin.post('/health', (req, res) => {
+    const mem = process.memoryUsage();
+    res.json({ ok: true, uptime: process.uptime(), ram: Math.round(mem.rss / 1024 / 1024) + ' MB', cpu: process.cpuUsage(), dbSize: fs.statSync(DB_PATH).size, connections: q.liveHeartbeats.all(Date.now() - 120000).length });
+});
 app.use('/api/admin', admin);
 /* =====================================================================
  * 18. METRICS + HEALTH
