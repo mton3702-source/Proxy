@@ -1,6 +1,6 @@
 {
   "keys": [
-    { "key": "ASTRA-VIP-8888", "plan": "VIP", "durationDays": 30, "used": false, "hwid": null, "iccid": null, "meid": null, "deviceName": null, "expiresAt": null, "changeCount": 0, "maxChanges": 3, "hardLock": true, "registeredAt": null, "history": [] },
+    { "key": "ASTRA-VIP-VTA8", "plan": "VIP", "durationDays": 30, "used": false, "hwid": null, "iccid": null, "meid": null, "deviceName": null, "expiresAt": null, "changeCount": 0, "maxChanges": 3, "hardLock": true, "registeredAt": null, "history": [] },
     { "key": "ASTRA-VIP-9999", "plan": "VIP", "durationDays": 30, "used": false, "hwid": null, "iccid": null, "meid": null, "deviceName": null, "expiresAt": null, "changeCount": 0, "maxChanges": 3, "hardLock": true, "registeredAt": null, "history": [] },
     { "key": "ASTRA-PRO-1111", "plan": "PRO", "durationDays": 14, "used": false, "hwid": null, "iccid": null, "meid": null, "deviceName": null, "expiresAt": null, "changeCount": 0, "maxChanges": 3, "hardLock": false, "registeredAt": null, "history": [] },
     { "key": "ASTRA-FREE-0000", "plan": "FREE", "durationDays": 3, "used": false, "hwid": null, "iccid": null, "meid": null, "deviceName": null, "expiresAt": null, "changeCount": 0, "maxChanges": 1, "hardLock": true, "registeredAt": null, "history": [] }
