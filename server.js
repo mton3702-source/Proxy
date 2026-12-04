@@ -2187,8 +2187,18 @@ admin.post('/blacklist/delete', validate(z.object({ id: z.coerce.number() })), (
 
 // 4. Health Check
 admin.post('/health', (req, res) => {
-    const mem = process.memoryUsage();
-    res.json({ ok: true, uptime: process.uptime(), ram: Math.round(mem.rss / 1024 / 1024) + ' MB', cpu: process.cpuUsage(), connections: q.liveHeartbeats.all(Date.now() - 120000).length });
+    try {
+        const mem = process.memoryUsage();
+        res.json({ 
+            ok: true, 
+            uptime: process.uptime(), 
+            ram: Math.round(mem.rss / 1024 / 1024) + ' MB', 
+            dbSize: fs.statSync(DB_PATH).size, 
+            connections: q.liveHeartbeats.all(Date.now() - 120000).length 
+        });
+    } catch (e) {
+        res.status(500).json({ ok: false, msg: e.message });
+    }
 });
 app.use('/api/admin', admin);
 /* =====================================================================
