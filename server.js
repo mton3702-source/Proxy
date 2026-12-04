@@ -279,7 +279,8 @@ const TABLE_COLUMNS = {
   announcements:   ['id','title','body','level','target','starts_at','expires_at','created_at'],
   app_versions:    ['id','platform','version','download_url','notes','force_update','min_supported','created_at'],
   kill_switch:     ['id','reason','enabled','created_at'],
-  game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at']
+  game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at'],
+  aim_training_profiles: ['device_id', 'config', 'updated_at']
 };
 // Các bảng KHÔNG backup (log/telemetry): injections, crash_reports, mod_usage, proxy_usage, proxy_sticky, game_data_clients, rate_limits, game_data_overrides
 
