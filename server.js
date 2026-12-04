@@ -28,7 +28,7 @@ const { z }       = require('zod');
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '7.0.0';
+const VERSION  = '6.0.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
