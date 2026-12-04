@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#050505">
 <title>ASTRA ADMIN v8.0 - ULTIMATE</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -127,7 +128,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
         </div>
     </div>
 
-    <!-- TAB 5: NOTIFICATIONS & BLACKLIST -->
+    <!-- TAB 5: TOOLS -->
     <div id="page-tools" class="page">
         <header><div class="logo-text">CÔNG CỤ</div></header>
         <div class="content-padded">
@@ -147,7 +148,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:15p
         </div>
     </div>
 
-    <!-- TAB 6: KILL SWITCH & PRESETS -->
+    <!-- TAB 6: KILL SWITCH -->
     <div id="page-kill" class="page">
         <header><div class="logo-text">KILL SWITCH</div></header>
         <div class="content-padded">
@@ -315,30 +316,6 @@ async function loadChart() {
     } catch(e) { 
         console.log('Lỗi biểu đồ:', e); 
     }
-}
-    try {
-        const d = await apiFetch('/metrics/dashboard', { range: '7d' });
-        const labels = d.daily.map(x => x.date.slice(5)); // MM-DD
-        const revData = d.daily.map(x => x.total_revenue || 0);
-        
-        if (revChartInstance) revChartInstance.destroy();
-        const ctx = document.getElementById('revChart').getContext('2d');
-        revChartInstance = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels.length ? labels : ['Hôm nay'],
-                datasets: [{
-                    label: 'Doanh thu (VNĐ)',
-                    data: revData.length ? revData : [0],
-                    borderColor: '#4a7cff',
-                    backgroundColor: 'rgba(74,124,255,0.2)',
-                    fill: true,
-                    tension: 0.4
-                }]
-            },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-        });
-    } catch(e) { console.log('Lỗi tải biểu đồ:', e); }
 }
 
 // ==== KEYS & EXPORT ====
