@@ -1,16 +1,9 @@
 'use strict';
 /* =====================================================================
- * License Server v6.0.0 — ASTRA GAME MOD EDITION (FULL UPGRADE)
+ * License Server v6.0.0 — ASTRA GAME MOD EDITION (FULL COMPAT)
  * =====================================================================
- * Nâng cấp so với v6.0.0:
- *  - Game offsets động + payload mod + feature requirements
- *  - Mod dependency/conflict, profile (stealth/balanced/rage)
- *  - Mod heartbeat + report + telemetry
- *  - Revenue, sessions, daily_stats, metrics dashboard
- *  - Mã hóa proxy credentials (AES-256-GCM)
- *  - Giới hạn response proxy, rate limit theo key
- *  - Bảo vệ /api/leaderboard
- *  - Sửa mapping game package name
+ * - Fix: Nhận diện đúng package name của game (com.garena.game.kgvn)
+ * - Fix: Hỗ trợ Proxy có Username/Password (Webshare)
  * ===================================================================== */
 
 const express     = require('express');
@@ -36,17 +29,15 @@ const VERSION  = '6.0.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-const ADMIN_SECRET  = process.env.ADMIN_SECRET;
-const TOKEN_SECRET  = process.env.TOKEN_SECRET;
-const ENCRYPT_KEY   = process.env.ENCRYPT_KEY || TOKEN_SECRET; // key mã hóa proxy creds
-const ACCESS_TTL    = process.env.ACCESS_TTL  || '12h';
-const REFRESH_TTL   = process.env.REFRESH_TTL || '30d';
-const DB_PATH       = process.env.DB_PATH || path.join(__dirname, 'data.db');
-const LOG_DIR       = process.env.LOG_DIR || path.dirname(DB_PATH);
-const BACKUP_DIR    = process.env.BACKUP_DIR || path.join(LOG_DIR, 'backups');
-const AUDIT_FILE    = path.join(LOG_DIR, 'audit.log');
-const CORS_ORIGINS  = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-const PROXY_MAX_BYTES = Number(process.env.PROXY_MAX_BYTES) || 10 * 1024 * 1024; // 10MB
+const ADMIN_SECRET = process.env.ADMIN_SECRET;
+const TOKEN_SECRET = process.env.TOKEN_SECRET;
+const ACCESS_TTL   = process.env.ACCESS_TTL  || '12h';
+const REFRESH_TTL  = process.env.REFRESH_TTL || '30d';
+const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data.db');
+const LOG_DIR      = process.env.LOG_DIR || path.dirname(DB_PATH);
+const BACKUP_DIR   = process.env.BACKUP_DIR || path.join(LOG_DIR, 'backups');
+const AUDIT_FILE   = path.join(LOG_DIR, 'audit.log');
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 
 const WEAK_SECRETS = new Set([
   'MySuperSecretAdminKey2024',
@@ -69,7 +60,6 @@ if (!TOKEN_SECRET || WEAK_SECRETS.has(TOKEN_SECRET)) {
 }
 if (process.env.ADMIN_SECRET.length < 16) fatal('ADMIN_SECRET phải >= 16 ký tự');
 if (process.env.TOKEN_SECRET.length < 32) fatal('TOKEN_SECRET phải >= 32 ký tự');
-if (!process.env.ENCRYPT_KEY || process.env.ENCRYPT_KEY.length < 32) fatal('ENCRYPT_KEY phải >= 32 ký tự');
 [LOG_DIR, BACKUP_DIR].forEach(d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); });
 
 /* =====================================================================
@@ -95,7 +85,6 @@ db.pragma('busy_timeout = 5000');
 db.pragma('synchronous = NORMAL');
 
 db.exec(`
--- ============ SCHEMA CŨ (giữ nguyên) ============
 CREATE TABLE IF NOT EXISTS keys (
   key TEXT PRIMARY KEY, plan TEXT NOT NULL, duration_days INTEGER NOT NULL,
   used INTEGER NOT NULL DEFAULT 0, expires_at TEXT, iccid TEXT, meid TEXT,
@@ -222,75 +211,6 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT NOT NULL, feature_id TEXT NOT NULL, window_start INTEGER NOT NULL,
   count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, feature_id, window_start)
 );
-
--- ============ SCHEMA MỚI v7.0.0 ============
-CREATE TABLE IF NOT EXISTS game_offsets (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  game TEXT NOT NULL, game_version TEXT NOT NULL, offset_name TEXT NOT NULL,
-  module TEXT NOT NULL DEFAULT 'libil2cpp.so', offset_value INTEGER,
-  signature TEXT, description TEXT, required INTEGER NOT NULL DEFAULT 1,
-  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL,
-  UNIQUE(game, game_version, offset_name)
-);
-CREATE INDEX IF NOT EXISTS idx_offsets_game_ver ON game_offsets(game, game_version, active);
-
-CREATE TABLE IF NOT EXISTS mod_payloads (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  mod_id TEXT NOT NULL, game TEXT NOT NULL, game_version TEXT NOT NULL,
-  payload_type TEXT NOT NULL, payload_data TEXT NOT NULL,
-  payload_hash TEXT NOT NULL, signature TEXT NOT NULL,
-  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL,
-  UNIQUE(mod_id, game, game_version)
-);
-CREATE INDEX IF NOT EXISTS idx_payload_lookup ON mod_payloads(mod_id, game, game_version, active);
-
-CREATE TABLE IF NOT EXISTS feature_requirements (
-  mod_id TEXT NOT NULL, offset_name TEXT NOT NULL,
-  required INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (mod_id, offset_name)
-);
-
-CREATE TABLE IF NOT EXISTS mod_heartbeat (
-  key TEXT NOT NULL, sid TEXT NOT NULL, game TEXT, game_version TEXT,
-  active_mods TEXT, fps INTEGER, memory_kb INTEGER, last_seen INTEGER NOT NULL,
-  PRIMARY KEY (key, sid)
-);
-CREATE INDEX IF NOT EXISTS idx_hb_last_seen ON mod_heartbeat(last_seen);
-
-CREATE TABLE IF NOT EXISTS mod_reports (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  key TEXT NOT NULL, mod_id TEXT NOT NULL, game TEXT, game_version TEXT,
-  status TEXT NOT NULL, error_msg TEXT, at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_mod_reports_lookup ON mod_reports(mod_id, status, at DESC);
-
-CREATE TABLE IF NOT EXISTS revenue (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL,
-  amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'VND',
-  plan TEXT, payment_method TEXT, transaction_id TEXT, note TEXT,
-  created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_revenue_time ON revenue(created_at);
-CREATE INDEX IF NOT EXISTS idx_revenue_key ON revenue(key);
-
-CREATE TABLE IF NOT EXISTS sessions (
-  id TEXT PRIMARY KEY, key TEXT NOT NULL, device_id TEXT, ip TEXT, user_agent TEXT,
-  started_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, ended_at INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_key ON sessions(key, started_at DESC);
-
-CREATE TABLE IF NOT EXISTS daily_stats (
-  date TEXT PRIMARY KEY, active_keys INTEGER, new_keys INTEGER, expired_keys INTEGER,
-  renewed_keys INTEGER, total_matches INTEGER, total_crashes INTEGER,
-  total_injections INTEGER, total_revenue REAL, proxy_success_rate REAL,
-  avg_latency_ms INTEGER, unique_devices INTEGER, updated_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS client_telemetry (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, device_id TEXT,
-  event TEXT NOT NULL, data TEXT, at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_tel_event ON client_telemetry(event, at DESC);
-CREATE INDEX IF NOT EXISTS idx_tel_key ON client_telemetry(key, at DESC);
 `);
 
 if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM keys').get().c === 0) {
@@ -306,26 +226,7 @@ if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM key
   logInfo('Seeded demo keys');
 }
 
-/* Seed offsets mẫu */
-const seedOffset = db.prepare(`INSERT OR IGNORE INTO game_offsets (game, game_version, offset_name, offset_value, created_at) VALUES (?, ?, ?, ?, ?)`);
-const nowMs = Date.now();
-seedOffset.run('freefire', '1.100.0', 'player_pos',   0x1A2B3C0, nowMs);
-seedOffset.run('freefire', '1.100.0', 'enemy_list',   0x1A2B400, nowMs);
-seedOffset.run('freefire', '1.100.0', 'weapon_base',  0x1A2B500, nowMs);
-seedOffset.run('freefire', '1.100.0', 'local_player', 0x1A2B600, nowMs);
-
-/* Seed requirements mẫu */
-const seedReq = db.prepare('INSERT OR IGNORE INTO feature_requirements (mod_id, offset_name, required) VALUES (?, ?, 1)');
-['esp','aimbot','wallhack'].forEach(m => seedReq.run(m, 'enemy_list'));
-seedReq.run('esp', 'local_player');
-seedReq.run('aimbot', 'player_pos');
-seedReq.run('speed', 'local_player');
-seedReq.run('teleport', 'player_pos');
-/* =====================================================================
- * 2.1 PREPARED STATEMENTS (cũ + mới)
- * ===================================================================== */
 const q = {
-  /* --- Keys (giữ nguyên) --- */
   getKey:       db.prepare('SELECT * FROM keys WHERE key = ?'),
   findByDevice: db.prepare('SELECT * FROM keys WHERE iccid = ? AND meid = ? AND key != ?'),
   activate:     db.prepare('UPDATE keys SET used = 1, expires_at = ? WHERE key = ? AND used = 0'),
@@ -345,7 +246,6 @@ const q = {
   isRevoked:    db.prepare('SELECT 1 FROM revoked_tokens WHERE jti = ?'),
   purgeRevoked: db.prepare('DELETE FROM revoked_tokens WHERE exp < ?'),
 
-  /* --- Proxies (giữ nguyên - nhưng username/password sẽ được mã hóa khi ghi/đọc qua helper) --- */
   insertProxy:  db.prepare(`INSERT INTO proxies (id, protocol, host, port, username, password, label, weight, enabled, require_plan, created_at)
                             VALUES (@id, @protocol, @host, @port, @username, @password, @label, @weight, @enabled, @requirePlan, @createdAt)`),
   getProxy:     db.prepare('SELECT * FROM proxies WHERE id = ?'),
@@ -364,7 +264,6 @@ const q = {
   getSticky:    db.prepare('SELECT * FROM proxy_sticky WHERE key = ?'),
   setSticky:    db.prepare('INSERT OR REPLACE INTO proxy_sticky (key, proxy_id, expires_at) VALUES (?, ?, ?)'),
 
-  /* --- Presets / Ann / Inject / Crash / AppVersion / KillSwitch (giữ nguyên) --- */
   insertPreset: db.prepare(`INSERT INTO presets (id, name, description, game, mods, require_plan, created_at)
                             VALUES (@id, @name, @description, @game, @mods, @requirePlan, @createdAt)`),
   getPreset:    db.prepare('SELECT * FROM presets WHERE id = ?'),
@@ -403,105 +302,11 @@ const q = {
   rlGet:        db.prepare('SELECT count FROM rate_limits WHERE key = ? AND feature_id = ? AND window_start = ?'),
   rlUpsert:     db.prepare(`INSERT INTO rate_limits (key, feature_id, window_start, count) VALUES (?, ?, ?, 1)
                             ON CONFLICT(key, feature_id, window_start) DO UPDATE SET count = count + 1`),
-  rlPurge:      db.prepare('DELETE FROM rate_limits WHERE window_start < ?'),
-
-  /* --- MỚI v7.0.0 --- */
-  insertRevenue: db.prepare(`INSERT INTO revenue (key, amount, currency, plan, payment_method, transaction_id, note, created_at)
-                             VALUES (@key, @amount, @currency, @plan, @paymentMethod, @transactionId, @note, @createdAt)`),
-  listRevenue:   db.prepare('SELECT * FROM revenue ORDER BY created_at DESC LIMIT ?'),
-  revenueSum:    db.prepare('SELECT COALESCE(SUM(amount),0) s FROM revenue WHERE created_at >= ?'),
-
-  insertSession: db.prepare(`INSERT INTO sessions (id, key, device_id, ip, user_agent, started_at, last_seen, ended_at)
-                             VALUES (@id, @key, @deviceId, @ip, @ua, @startedAt, @startedAt, NULL)`),
-  touchSession:  db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?'),
-  endSession:    db.prepare('UPDATE sessions SET ended_at = ? WHERE id = ? AND ended_at IS NULL'),
-
-  insertTelemetry: db.prepare('INSERT INTO client_telemetry (key, device_id, event, data, at) VALUES (?, ?, ?, ?, ?)'),
-  listTelemetry:   db.prepare('SELECT * FROM client_telemetry WHERE event = ? ORDER BY at DESC LIMIT ?'),
-
-  upsertDaily: db.prepare(`INSERT INTO daily_stats (date, active_keys, new_keys, expired_keys, renewed_keys,
-                            total_matches, total_crashes, total_injections, total_revenue,
-                            proxy_success_rate, avg_latency_ms, unique_devices, updated_at)
-    VALUES (@date, @activeKeys, @newKeys, @expiredKeys, @renewedKeys, @totalMatches, @totalCrashes,
-            @totalInjections, @totalRevenue, @proxySuccessRate, @avgLatencyMs, @uniqueDevices, @updatedAt)
-    ON CONFLICT(date) DO UPDATE SET
-      active_keys = excluded.active_keys, new_keys = excluded.new_keys,
-      expired_keys = excluded.expired_keys, renewed_keys = excluded.renewed_keys,
-      total_matches = excluded.total_matches, total_crashes = excluded.total_crashes,
-      total_injections = excluded.total_injections, total_revenue = excluded.total_revenue,
-      proxy_success_rate = excluded.proxy_success_rate, avg_latency_ms = excluded.avg_latency_ms,
-      unique_devices = excluded.unique_devices, updated_at = excluded.updated_at`),
-  listDaily: db.prepare('SELECT * FROM daily_stats WHERE date >= ? ORDER BY date DESC'),
-
-  insertHeartbeat: db.prepare(`INSERT INTO mod_heartbeat (key, sid, game, game_version, active_mods, fps, memory_kb, last_seen)
-    VALUES (@key, @sid, @game, @gameVersion, @activeMods, @fps, @memoryKb, @lastSeen)
-    ON CONFLICT(key, sid) DO UPDATE SET active_mods = excluded.active_mods,
-      fps = excluded.fps, memory_kb = excluded.memory_kb, last_seen = excluded.last_seen`),
-  liveHeartbeats: db.prepare('SELECT * FROM mod_heartbeat WHERE last_seen > ? ORDER BY last_seen DESC'),
-
-  insertModReport: db.prepare(`INSERT INTO mod_reports (key, mod_id, game, game_version, status, error_msg, at)
-                               VALUES (?, ?, ?, ?, ?, ?, ?)`),
-  listModReports:  db.prepare('SELECT * FROM mod_reports WHERE mod_id = ? AND status = ? ORDER BY at DESC LIMIT ?'),
-
-  insertPayload: db.prepare(`INSERT INTO mod_payloads (mod_id, game, game_version, payload_type, payload_data, payload_hash, signature, active, created_at)
-    VALUES (@modId, @game, @gameVersion, @type, @data, @hash, @sig, 1, @createdAt)
-    ON CONFLICT(mod_id, game, game_version) DO UPDATE SET
-      payload_type = excluded.payload_type, payload_data = excluded.payload_data,
-      payload_hash = excluded.payload_hash, signature = excluded.signature,
-      active = 1, created_at = excluded.created_at`),
-  getPayload:  db.prepare('SELECT * FROM mod_payloads WHERE mod_id = ? AND game = ? AND game_version = ? AND active = 1'),
-
-  getOffsets:  db.prepare('SELECT * FROM game_offsets WHERE game = ? AND game_version = ? AND active = 1'),
-  latestVer:   db.prepare('SELECT game_version FROM game_offsets WHERE game = ? AND active = 1 ORDER BY game_version DESC LIMIT 1'),
-  upsertOffset: db.prepare(`INSERT INTO game_offsets (game, game_version, offset_name, offset_value, signature, module, description, required, active, created_at)
-    VALUES (@game, @gameVersion, @offsetName, @offsetValue, @signature, @module, @description, 1, @active, @createdAt)
-    ON CONFLICT(game, game_version, offset_name) DO UPDATE SET
-      offset_value = excluded.offset_value, signature = excluded.signature,
-      module = excluded.module, description = excluded.description, active = excluded.active`),
-  listOffsets: db.prepare('SELECT * FROM game_offsets ORDER BY game, game_version DESC, offset_name'),
-
-  getRequirements: db.prepare('SELECT offset_name, required FROM feature_requirements WHERE mod_id = ?'),
-  addRequirement:  db.prepare('INSERT OR IGNORE INTO feature_requirements (mod_id, offset_name, required) VALUES (?, ?, ?)')
+  rlPurge:      db.prepare('DELETE FROM rate_limits WHERE window_start < ?')
 };
 
 function addHistory(key, action, data) {
   q.addHistory.run(key, action, data ? JSON.stringify(data) : null, new Date().toISOString());
-}
-
-/* =====================================================================
- * 2.2 ENCRYPT HELPERS (AES-256-GCM cho proxy creds)
- * ===================================================================== */
-const ENC_KEY_BUF = crypto.createHash('sha256').update(process.env.ENCRYPT_KEY).digest();
-function encCred(plain) {
-  if (plain == null) return null;
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', ENC_KEY_BUF, iv);
-  const enc = Buffer.concat([cipher.update(String(plain), 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return 'v1:' + Buffer.concat([iv, tag, enc]).toString('base64');
-}
-function decCred(stored) {
-  if (!stored) return null;
-  if (!stored.startsWith('v1:')) return stored; // backward compat
-  try {
-    const buf = Buffer.from(stored.slice(3), 'base64');
-    const iv = buf.slice(0, 12), tag = buf.slice(12, 28), enc = buf.slice(28);
-    const d = crypto.createDecipheriv('aes-256-gcm', ENC_KEY_BUF, iv);
-    d.setAuthTag(tag);
-    return Buffer.concat([d.update(enc), d.final()]).toString('utf8');
-  } catch (e) { logErr('decCred fail', { err: e.message }); return null; }
-}
-/* Wrapper lấy proxy với creds đã giải mã */
-function getProxyDecrypted(id) {
-  const p = q.getProxy.get(id);
-  if (!p) return null;
-  return { ...p, username: decCred(p.username), password: decCred(p.password) };
-}
-function listProxiesDecrypted() {
-  return q.listProxies.all().map(p => ({ ...p, username: decCred(p.username), password: decCred(p.password) }));
-}
-function listEnabledDecrypted() {
-  return q.listEnabled.all().map(p => ({ ...p, username: decCred(p.username), password: decCred(p.password) }));
 }
 
 /* =====================================================================
@@ -547,144 +352,52 @@ function auditLog(action, data) {
 }
 
 /* =====================================================================
- * 5. UTIL + GAMES + FEATURES (MỞ RỘNG)
+ * 5. UTIL + GAME MOD CATALOG
  * ===================================================================== */
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
-global.PLAN_RANK = PLAN_RANK;
 
-/* SỬA mapping game */
+// SỬA LỖI TẠI ĐÂY: Thêm mã package name của App để Server nhận diện đúng
 const GAMES = {
   freefire:               { name: 'Free Fire',            version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
-  'com.dts.freefireth':   { name: 'Free Fire MAX',        version: '2.100.0', minAppVersion: '1.0.0', enabled: true },
-  'com.garena.game.kgvn': { name: 'Liên Quân Mobile',      version: '1.55.0',  minAppVersion: '1.0.0', enabled: true }, // SỬA: đây là LQMB, không phải FF
+  'com.garena.game.kgvn': { name: 'Free Fire VN (Garena)', version: '1.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
+  'com.dts.freefireth':   { name: 'Free Fire MAX',        version: '2.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
   pubgm:                  { name: 'PUBG Mobile',          version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
-  'com.tencent.ig':       { name: 'PUBG Mobile (Tencent)',version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
+  'com.tencent.ig':       { name: 'PUBG Mobile (Tencent)',version: '3.2.0',   minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
   codm:                   { name: 'COD Mobile',           version: '1.0.45',  minAppVersion: '1.0.0', enabled: true },
   mlbb:                   { name: 'Mobile Legends',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
-  'com.mobile.legends':   { name: 'MLBB (Moonton)',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
+  'com.mobile.legends':   { name: 'MLBB (Moonton)',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
   lolm:                   { name: 'LoL: Wild Rift',       version: '5.0.0',   minAppVersion: '1.0.0', enabled: true }
 };
 
-/* FEATURES mở rộng (giữ id cũ + thêm metadata) */
 const FEATURES = {
-  basic:      { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [],
-                riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['core'] },
-  analytics:  { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [],
-                riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['core'] },
-  export:     { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [],
-                riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['core'] },
-  priority:   { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [],
-                riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['core'] },
-  advanced:   { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [],
-                riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['core'] },
-  proxy_http:   { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [],
-                  riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['proxy'] },
-  proxy_socks:  { plan: 'VIP', description: 'SOCKS5 relay',            category: 'proxy', games: [],
-                  riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['proxy'] },
-  proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool',    category: 'proxy', games: [],
-                  riskLevel: 'low', detectable: false, requires: ['proxy_http'], conflicts: [], tags: ['proxy'] },
-
-  speed: { plan: 'FREE', description: 'Speedhack', category: 'movement',
-           games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'],
-           configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } },
-           riskLevel: 'medium', detectable: true, requires: ['local_player'], conflicts: [], tags: ['movement','pvp'] },
-  wallhack: { plan: 'PRO', description: 'Wallhack / Xuyên tường', category: 'visual',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-              configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } },
-              riskLevel: 'high', detectable: true, requires: ['esp'], conflicts: [], tags: ['visual','pvp'] },
-  aimbot: { plan: 'VIP', description: 'Aimbot tự động', category: 'combat',
-            games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'],
-            configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } },
-            riskLevel: 'high', detectable: true, requires: ['esp'], conflicts: ['silent_aim'], tags: ['combat','rage'] },
-  silent_aim: { plan: 'VIP', description: 'Silent Aimbot', category: 'combat',
-                games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-                configSchema: { fov: { type: 'number', min: 10, max: 360, default: 60 } },
-                riskLevel: 'extreme', detectable: false, requires: ['esp'], conflicts: ['aimbot'], tags: ['combat','stealth'] },
-  triggerbot: { plan: 'PRO', description: 'Trigger Bot', category: 'combat',
-                games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-                configSchema: { delay: { type: 'number', min: 0, max: 500, default: 50 } },
-                riskLevel: 'medium', detectable: true, requires: ['esp'], conflicts: [], tags: ['combat'] },
-  norecoil: { plan: 'PRO', description: 'No Recoil', category: 'combat',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-              configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } },
-              riskLevel: 'medium', detectable: true, requires: [], conflicts: [], tags: ['combat'] },
-  magicbullet: { plan: 'VIP', description: 'Magic Bullet', category: 'combat',
-                 games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-                 configSchema: {}, riskLevel: 'extreme', detectable: true, requires: ['aimbot'], conflicts: [], tags: ['combat','rage'] },
-  fly: { plan: 'VIP', description: 'Fly Hack', category: 'movement',
-         games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-         configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } },
-         riskLevel: 'extreme', detectable: true, requires: ['local_player'], conflicts: [], tags: ['movement','rage'] },
-  teleport: { plan: 'VIP', description: 'Teleport', category: 'movement',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-              configSchema: { distance: { type: 'number', min: 1, max: 500, default: 50 } },
-              riskLevel: 'extreme', detectable: true, requires: ['local_player','player_pos'], conflicts: [], tags: ['movement','rage'] },
-  antiban: { plan: 'PRO', description: 'Anti-Ban', category: 'security',
-             games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'],
-             configSchema: { aggressive: { type: 'boolean', default: true } },
-             riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['security'] },
-  antiaim: { plan: 'VIP', description: 'Anti-Aimbot', category: 'security',
-             games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-             configSchema: { strength: { type: 'number', min: 1, max: 10, default: 5 } },
-             riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['security','stealth'] },
-  esp: { plan: 'PRO', description: 'ESP / Xuyên thấu', category: 'visual',
-         games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'],
-         configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } },
-         riskLevel: 'high', detectable: true, requires: ['enemy_list'], conflicts: [], tags: ['visual','pvp'] },
-  fastfire: { plan: 'PRO', description: 'Fast Fire Rate', category: 'combat',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-              configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } },
-              riskLevel: 'medium', detectable: true, requires: [], conflicts: [], tags: ['combat'] },
-  noreload: { plan: 'PRO', description: 'No Reload', category: 'combat',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-              configSchema: {}, riskLevel: 'medium', detectable: true, requires: [], conflicts: [], tags: ['combat'] },
-  infinite_ammo: { plan: 'VIP', description: 'Infinite Ammo', category: 'combat',
-                   games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-                   configSchema: {}, riskLevel: 'extreme', detectable: true, requires: ['noreload'], conflicts: [], tags: ['combat','rage'] },
-  zoom: { plan: 'FREE', description: 'Zoom Xa', category: 'visual',
-          games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'],
-          configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } },
-          riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['visual'] },
-  radar: { plan: 'VIP', description: 'Radar Mini-map', category: 'visual',
-           games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig','codm'],
-           configSchema: { showEnemy: { type: 'boolean', default: true } },
-           riskLevel: 'high', detectable: true, requires: ['enemy_list'], conflicts: [], tags: ['visual','pvp'] },
-  loot_esp: { plan: 'PRO', description: 'Loot ESP', category: 'visual',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-              configSchema: { minRarity: { type: 'string', enum: ['common','rare','epic','legendary'], default: 'rare' } },
-              riskLevel: 'medium', detectable: true, requires: ['esp'], conflicts: [], tags: ['visual'] },
-  grenade_esp: { plan: 'PRO', description: 'Grenade ESP', category: 'visual',
-                 games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-                 configSchema: {}, riskLevel: 'medium', detectable: true, requires: ['esp'], conflicts: [], tags: ['visual'] },
-  no_fog: { plan: 'FREE', description: 'No Fog', category: 'visual',
-            games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-            configSchema: {}, riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['visual'] },
-  no_grass: { plan: 'FREE', description: 'No Grass', category: 'visual',
-              games: ['freefire','com.dts.freefireth','pubgm','com.tencent.ig'],
-              configSchema: {}, riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['visual'] },
-  unlockall: { plan: 'VIP', description: 'Unlock All Skin', category: 'cosmetic',
-               games: ['freefire','com.dts.freefireth','mlbb','com.mobile.legends','lolm'],
-               configSchema: { allSkins: { type: 'boolean', default: true } },
-               riskLevel: 'low', detectable: false, requires: [], conflicts: [], tags: ['cosmetic'] }
+  basic:      { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [] },
+  analytics:  { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [] },
+  export:     { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [] },
+  priority:   { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [] },
+  advanced:   { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [] },
+  proxy_http:   { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
+  proxy_socks:  { plan: 'VIP', description: 'SOCKS5 relay',            category: 'proxy', games: [] },
+  proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool',    category: 'proxy', games: [] },
+  // Cập nhật danh sách games cho từng Mod để bao gồm cả mã App gửi lên
+  speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
+  wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
+  aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
+  norecoil:    { plan: 'PRO',  description: 'No Recoil', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } } },
+  magicbullet: { plan: 'VIP',  description: 'Magic Bullet', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: {} },
+  fly:         { plan: 'VIP',  description: 'Fly Hack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } } },
+  antiban:     { plan: 'PRO',  description: 'Anti-Ban', category: 'security', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { aggressive: { type: 'boolean', default: true } } },
+  esp:         { plan: 'PRO',  description: 'ESP / Xuyên thấu', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } } },
+  fastfire:    { plan: 'PRO',  description: 'Fast Fire Rate', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } } },
+  zoom:        { plan: 'FREE', description: 'Zoom Xa', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } } },
+  radar:       { plan: 'VIP',  description: 'Radar Mini-map', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { showEnemy: { type: 'boolean', default: true } } },
+  unlockall:   { plan: 'VIP',  description: 'Unlock All Skin', category: 'cosmetic', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','mlbb','com.mobile.legends','lolm'], configSchema: { allSkins: { type: 'boolean', default: true } } }
 };
-global.FEATURES = FEATURES;
-
-const MOD_PROFILES = {
-  stealth:  { name: 'Stealth',  description: 'An toàn, ít bị ban',  mods: ['esp','antiaim','antiban','zoom','no_fog','no_grass'] },
-  balanced: { name: 'Balanced', description: 'Cân bằng',            mods: ['esp','aimbot','norecoil','speed','antiban','zoom','radar'] },
-  rage:     { name: 'Rage',     description: 'Tối đa sức mạnh',    mods: ['esp','aimbot','silent_aim','magicbullet','fly','teleport','infinite_ammo','speed'] }
-};
-global.MOD_PROFILES = MOD_PROFILES;
 
 const MODS_BY_GAME = {};
 Object.entries(FEATURES).forEach(([id, f]) => {
   (f.games || []).forEach(g => { (MODS_BY_GAME[g] ||= []).push(id); });
 });
-global.MODS_BY_GAME = MODS_BY_GAME;
 
-/* =====================================================================
- * 5.1 UTIL (giữ nguyên + mở rộng)
- * ===================================================================== */
 function makeDeviceId(iccid, meid) {
   if (!iccid || !meid) return null;
   return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase();
@@ -722,41 +435,91 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 const canUse = (plan, featureId) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[FEATURES[featureId]?.plan] ?? 0);
-const resolveDeviceId = row => makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key);
 
 const metrics = { requests: 0, errors: 0, startAt: Date.now(), counters: {}, slow: 0 };
 function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1; }
 
 /* =====================================================================
- * 5.2 MOD HELPERS (dependency / conflict / payload / offsets)
+ * 6. SCHEMA
  * ===================================================================== */
-function canEnableMod(modId, currentlyEnabled) {
-  const mod = FEATURES[modId];
-  if (!mod) return { ok: false, msg: `Mod ${modId} không tồn tại` };
-  const missing = (mod.requires || []).filter(r => FEATURES[r] && !currentlyEnabled.includes(r));
-  if (missing.length) return { ok: false, msg: `Cần bật trước: ${missing.join(', ')}`, missing };
-  const conflicts = (mod.conflicts || []).filter(c => currentlyEnabled.includes(c));
-  if (conflicts.length) return { ok: false, msg: `Xung đột với: ${conflicts.join(', ')}`, conflicts };
-  return { ok: true };
+const keySchema   = z.string().trim().min(1).max(64).transform(s => s.toUpperCase());
+const iccidSchema = z.string().transform(s => s.replace(/[\s-]/g, '')).refine(s => /^\d{18,22}$/.test(s), 'ICCID không hợp lệ');
+const meidSchema  = z.string().transform(s => s.replace(/[\s:-]/g, '').toUpperCase())
+                     .refine(s => /^[0-9A-F]{14}$/.test(s) || /^\d{18}$/.test(s), 'MEID không hợp lệ');
+const nameSchema  = z.string().trim().max(50);
+const planSchema  = z.enum(['FREE', 'PRO', 'VIP']);
+const limitSchema = (def, max) => z.coerce.number().int().min(1).max(max).default(def);
+
+const S = {
+  key: z.object({ key: keySchema }),
+  register: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional(), deviceName: nameSchema.optional(), hwid: z.string().max(128).optional() }),
+  session: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional() }),
+  refresh: z.object({ refreshToken: z.string().min(20) }),
+  revoke:  z.object({ token: z.string().min(20) }),
+  change:  z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), reason: z.string().max(200).optional() }),
+  unbind:  z.object({ key: keySchema, resetHardLock: z.boolean().optional() }),
+  setHardLock: z.object({ key: keySchema, hardLock: z.boolean() }),
+  renew:   z.object({ key: keySchema, addDays: z.coerce.number().int().min(1).max(3650) }),
+  listKeys: z.object({ filter: z.enum(['active','expired','unbound','bound','hardlock']).optional(), limit: limitSchema(200, 1000), offset: z.coerce.number().int().min(0).default(0) }),
+  genKeys: z.object({ count: z.coerce.number().int().min(1).max(500).default(1), plan: planSchema.default('VIP'), durationDays: z.coerce.number().int().min(1).max(3650).default(30), hardLock: z.boolean().default(true), maxChanges: z.coerce.number().int().min(0).max(20).default(3), prefix: z.string().regex(/^[A-Z0-9]{2,10}$/).default('LIC') }),
+  deleteKeys: z.object({ keys: z.array(keySchema).min(1).max(1000) }),
+  restore: z.object({ backup: z.object({ tables: z.record(z.array(z.record(z.any()))) }) }),
+  toggle: z.object({ featureId: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() }),
+  featureConfig: z.object({ featureId: z.string().max(32), config: z.record(z.any()) }),
+  adminFeature: z.object({ deviceId: z.string().min(10).max(32), featureId: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() }),
+  matchSave: z.object({ category: z.string().trim().min(1).max(50), result: z.enum(['win','lose','draw']), kills: z.coerce.number().int().min(0).max(10000).default(0), deaths: z.coerce.number().int().min(0).max(10000).default(0), assists: z.coerce.number().int().min(0).max(10000).default(0), duration: z.coerce.number().int().min(0).max(86400).default(0), sessionId: z.string().max(64).optional(), idempotencyKey: z.string().max(64).optional() }),
+  history: z.object({ limit: limitSchema(50, 200) }),
+  leaderboard: z.object({ category: z.string().max(50).optional(), metric: z.enum(['kills','deaths','wins','matches']).default('kills'), period: z.enum(['day','week','month','all']).default('all'), limit: limitSchema(20, 100) }),
+  replaySave: z.object({ matchId: z.string().min(1).max(64), events: z.array(z.object({ t: z.number().int().nonnegative(), type: z.string().max(32), data: z.record(z.any()).optional() }).passthrough()).max(1000) }),
+  replayGet: z.object({ replayId: z.string().max(64).optional(), matchId: z.string().max(64).optional() }).refine(v => v.replayId || v.matchId, 'Cần replayId hoặc matchId'),
+  configSave: z.object({ config: z.record(z.any()) }),
+
+  proxyAdd: z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]{2,32}$/).optional(), protocol: z.enum(['http', 'https', 'socks5']), host: z.string().min(1).max(255), port: z.coerce.number().int().min(1).max(65535), username: z.string().max(128).optional(), password: z.string().max(128).optional(), label: z.string().max(64).optional(), weight: z.coerce.number().int().min(1).max(100).default(1), enabled: z.boolean().default(true), requirePlan: planSchema.default('PRO') }),
+  proxyUpdate: z.object({ id: z.string().min(1).max(64), enabled: z.boolean().optional(), weight: z.coerce.number().int().min(1).max(100).optional(), requirePlan: planSchema.optional(), label: z.string().max(64).optional() }),
+  proxyDelete: z.object({ id: z.string().min(1).max(64) }),
+  proxyTest:   z.object({ id: z.string().min(1).max(64) }),
+  proxyList:   z.object({ enabled: z.boolean().optional() }),
+  proxyRequest: z.object({ key: keySchema, url: z.string().url(), method: z.enum(['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS']).default('GET'), headers: z.record(z.string()).optional(), body: z.any().optional(), timeoutMs: z.coerce.number().int().min(1000).max(60000).default(15000), rotation: z.enum(['auto','sticky']).default('auto') }),
+  proxyIpWhitelist: z.object({ key: keySchema, ips: z.array(z.string().max(64)).max(50) }),
+  proxyStickyClear: z.object({ key: keySchema }),
+
+  presetAdd: z.object({ name: z.string().min(1).max(64), description: z.string().max(255).optional(), game: z.string().min(1).max(32), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean().default(true), config: z.record(z.any()).optional() })).min(1).max(50), requirePlan: planSchema.default('PRO') }),
+  presetDelete: z.object({ id: z.string().min(1).max(64) }),
+  presetApply:  z.object({ key: keySchema, presetId: z.string().min(1).max(64) }),
+
+  annAdd: z.object({ title: z.string().min(1).max(128), body: z.string().min(1).max(2000), level: z.enum(['info','warn','critical']).default('info'), target: z.string().max(64).default('all'), startsAt: z.coerce.number().int().optional(), expiresAt: z.coerce.number().int().optional() }),
+  annDelete: z.object({ id: z.string().min(1).max(64) }),
+
+  injectV2: z.object({ key: keySchema, game: z.string().min(1).max(32), mods: z.array(z.string().max(32)).optional(), appVersion: z.string().max(32).optional(), deviceId: z.string().max(64).optional() }),
+  injectRedeem: z.object({ sid: z.string().min(8).max(64), key: keySchema }),
+
+  crash: z.object({ key: keySchema.optional(), appVersion: z.string().max(32).optional(), game: z.string().max(32).optional(), stack: z.string().min(1).max(20000), context: z.record(z.any()).optional() }),
+
+  appVersionAdd: z.object({ platform: z.enum(['android','ios','pc']), version: z.string().min(1).max(32), downloadUrl: z.string().url(), notes: z.string().max(1000).optional(), forceUpdate: z.boolean().default(false), minSupported: z.string().max(32) }),
+  appCheck: z.object({ platform: z.enum(['android','ios','pc']), currentVersion: z.string().max(32) }),
+
+  killSwitch: z.object({ id: z.string().min(1).max(64), reason: z.string().min(1).max(255) }),
+  killSwitchOff: z.object({ id: z.string().min(1).max(64) }),
+
+  modConfigSet: z.object({ key: keySchema, game: z.string().max(32).optional(), modId: z.string().min(1).max(32), config: z.record(z.any()) }),
+  modEnableBulk: z.object({ key: keySchema, game: z.string().max(32).optional(), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() })).min(1).max(50) })
+};
+
+function validate(schema) {
+  return (req, res, next) => {
+    const r = schema.safeParse(req.body ?? {});
+    if (!r.success) {
+      const issue = r.error.issues[0];
+      return res.status(400).json({ ok: false, msg: `${issue.path.join('.') || 'body'}: ${issue.message}` });
+    }
+    req.body = r.data;
+    next();
+  };
 }
-function resolveDependencies(modId, set = new Set()) {
-  if (set.has(modId)) return set;
-  const mod = FEATURES[modId];
-  if (!mod) return set;
-  (mod.requires || []).forEach(r => { if (FEATURES[r]) { set.add(r); resolveDependencies(r, set); } });
-  set.add(modId);
-  return set;
-}
-function signPayload(modId, game, gameVersion, payloadHash) {
-  return crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(`${modId}|${game}|${gameVersion}|${payloadHash}`).digest('hex');
-}
-function getOffsetsForGame(game, gameVersion) {
-  const exact = q.getOffsets.all(game, gameVersion);
-  if (exact.length) return { version: gameVersion, offsets: exact, fallback: false };
-  const latest = q.latestVer.get(game);
-  if (!latest) return { version: null, offsets: [], fallback: false };
-  return { version: latest.game_version, offsets: q.getOffsets.all(game, latest.game_version), fallback: true };
-}
+
+/* =====================================================================
+ * 6.1 MOD CONFIG VALIDATOR + HELPERS
+ * ===================================================================== */
 function validateModConfig(modId, cfg) {
   const schema = FEATURES[modId]?.configSchema;
   if (!schema) return { ok: true, data: cfg || {} };
@@ -770,8 +533,9 @@ function validateModConfig(modId, cfg) {
       if (rule.min !== undefined && n < rule.min) return { ok: false, msg: `${k} >= ${rule.min}` };
       if (rule.max !== undefined && n > rule.max) return { ok: false, msg: `${k} <= ${rule.max}` };
       out[k] = n;
-    } else if (rule.type === 'boolean') out[k] = !!v;
-    else if (rule.type === 'string') {
+    } else if (rule.type === 'boolean') {
+      out[k] = !!v;
+    } else if (rule.type === 'string') {
       if (typeof v !== 'string') return { ok: false, msg: `${k} phải là string` };
       if (rule.enum && !rule.enum.includes(v)) return { ok: false, msg: `${k} ∈ ${rule.enum.join('|')}` };
       out[k] = v;
@@ -794,11 +558,11 @@ function signInjection(sid, deviceId, game, expiresAt) {
 }
 
 /* =====================================================================
- * 7. PROXY MODULE (đã mã hóa creds)
+ * 7. PROXY MODULE
  * ===================================================================== */
 let rrCounter = 0;
 function pickProxy(plan, key, rotation) {
-  const all = listEnabledDecrypted().filter(p => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[p.require_plan] ?? 0));
+  const all = q.listEnabled.all().filter(p => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[p.require_plan] ?? 0));
   if (!all.length) return null;
   if (rotation === 'sticky' && key) {
     const s = q.getSticky.get(key);
@@ -843,21 +607,14 @@ function forwardViaHttp(proxy, opts) {
     const isHttps = url.protocol === 'https:';
     const targetMod = isHttps ? https : http;
     const proxyAuth = proxy.username ? 'Basic ' + Buffer.from(`${proxy.username}:${proxy.password || ''}`).toString('base64') : null;
-    const collect = (r) => {
-      const chunks = []; let size = 0;
-      r.on('data', c => {
-        size += c.length;
-        if (size > PROXY_MAX_BYTES) { r.destroy(); return reject(new Error('Response quá lớn (>' + PROXY_MAX_BYTES + ')')); }
-        chunks.push(c);
-      });
-      r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
-      r.on('error', reject);
-    };
     if (isHttps) {
       const connectReq = http.request({ host: proxy.host, port: proxy.port, method: 'CONNECT', path: `${url.hostname}:${url.port || 443}`, headers: proxyAuth ? { 'Proxy-Authorization': proxyAuth } : {}, timeout: opts.timeoutMs });
       connectReq.on('connect', (res, socket) => {
         if (res.statusCode !== 200) return reject(new Error(`CONNECT fail: ${res.statusCode}`));
-        const req = targetMod.request(opts.url, { method: opts.method, headers: opts.headers || {}, timeout: opts.timeoutMs, socket, agent: false, servername: url.hostname }, collect);
+        const req = targetMod.request(opts.url, { method: opts.method, headers: opts.headers || {}, timeout: opts.timeoutMs, socket, agent: false, servername: url.hostname }, r => {
+          const chunks = []; r.on('data', c => chunks.push(c));
+          r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
+        });
         req.on('error', reject);
         req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
         if (opts.body) req.write(opts.body);
@@ -869,7 +626,10 @@ function forwardViaHttp(proxy, opts) {
     } else {
       const headers = { ...(opts.headers || {}), Host: url.host };
       if (proxyAuth) headers['Proxy-Authorization'] = proxyAuth;
-      const req = http.request({ host: proxy.host, port: proxy.port, method: opts.method, path: opts.url, headers, timeout: opts.timeoutMs }, collect);
+      const req = http.request({ host: proxy.host, port: proxy.port, method: opts.method, path: opts.url, headers, timeout: opts.timeoutMs }, r => {
+        const chunks = []; r.on('data', c => chunks.push(c));
+        r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
+      });
       req.on('error', reject);
       req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
       if (opts.body) req.write(opts.body);
@@ -907,20 +667,17 @@ function forwardViaSocks5(proxy, opts) {
         const doHttp = () => {
           const mod = isHttps ? https : http;
           const req = mod.request({ method: opts.method, path: url.pathname + url.search, headers: { ...(opts.headers || {}), Host: host }, socket: tlsSocket, agent: false, timeout: opts.timeoutMs }, r => {
-            const chunks = []; let size = 0;
-            r.on('data', c => {
-              size += c.length;
-              if (size > PROXY_MAX_BYTES) { r.destroy(); return reject(new Error('Response quá lớn')); }
-              chunks.push(c);
-            });
+            const chunks = []; r.on('data', c => chunks.push(c));
             r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
           });
           req.on('error', fail);
           if (opts.body) req.write(opts.body);
           req.end();
         };
-        if (isHttps) { tlsSocket = tls.connect({ socket, servername: host }, () => doHttp()); tlsSocket.on('error', fail); }
-        else doHttp();
+        if (isHttps) {
+          tlsSocket = tls.connect({ socket, servername: host }, () => doHttp());
+          tlsSocket.on('error', fail);
+        } else doHttp();
       }
     });
     socket.write(Buffer.from([0x05, 0x01, 0x00]));
@@ -939,6 +696,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
+
 app.use(express.static(__dirname));
 
 const corsOptions = CORS_ORIGINS.length
@@ -948,7 +706,8 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
 
 app.use((req, res, next) => {
-  const start = Date.now(); metrics.requests++;
+  const start = Date.now();
+  metrics.requests++;
   res.on('finish', () => {
     if (res.statusCode >= 500) metrics.errors++;
     const dur = Date.now() - start;
@@ -992,113 +751,8 @@ function requireAuth(req, res, next) {
   next();
 }
 
-/* Rate limit theo key (thay vì IP) - chống xoay IP */
-const keyRateMap = new Map();
-function keyRateLimit(max = 120, windowMs = 60000) {
-  return (req, res, next) => {
-    const k = req.body?.key || req.headers['x-license-key'];
-    if (!k) return next();
-    const w = Math.floor(Date.now() / windowMs);
-    const ent = keyRateMap.get(k) || { w, c: 0 };
-    if (ent.w !== w) { ent.w = w; ent.c = 0; }
-    ent.c++;
-    keyRateMap.set(k, ent);
-    if (ent.c > max) return res.status(429).json({ ok: false, msg: 'Quá nhiều request cho key này' });
-    next();
-  };
-}
-setInterval(() => { const w = Math.floor(Date.now() / 60000); for (const [k, v] of keyRateMap) if (v.w < w - 2) keyRateMap.delete(k); }, 60000).unref();
-
 /* =====================================================================
- * 6. SCHEMA (Zod) - giữ nguyên + mở rộng
- * ===================================================================== */
-const keySchema   = z.string().trim().min(1).max(64).transform(s => s.toUpperCase());
-const iccidSchema = z.string().transform(s => s.replace(/[\s-]/g, '')).refine(s => /^\d{18,22}$/.test(s), 'ICCID không hợp lệ');
-const meidSchema  = z.string().transform(s => s.replace(/[\s:-]/g, '').toUpperCase())
-                     .refine(s => /^[0-9A-F]{14}$/.test(s) || /^\d{18}$/.test(s), 'MEID không hợp lệ');
-const nameSchema  = z.string().trim().max(50);
-const planSchema  = z.enum(['FREE', 'PRO', 'VIP']);
-const limitSchema = (def, max) => z.coerce.number().int().min(1).max(max).default(def);
-
-const S = {
-  key: z.object({ key: keySchema }),
-  register: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional(), deviceName: nameSchema.optional(), hwid: z.string().max(128).optional() }),
-  session: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional() }),
-  refresh: z.object({ refreshToken: z.string().min(20) }),
-  revoke:  z.object({ token: z.string().min(20) }),
-  change:  z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), reason: z.string().max(200).optional() }),
-  unbind:  z.object({ key: keySchema, resetHardLock: z.boolean().optional() }),
-  setHardLock: z.object({ key: keySchema, hardLock: z.boolean() }),
-  renew:   z.object({ key: keySchema, addDays: z.coerce.number().int().min(1).max(3650) }),
-  listKeys: z.object({ filter: z.enum(['active','expired','unbound','bound','hardlock']).optional(), limit: limitSchema(200, 1000), offset: z.coerce.number().int().min(0).default(0) }),
-  genKeys: z.object({ count: z.coerce.number().int().min(1).max(500).default(1), plan: planSchema.default('VIP'), durationDays: z.coerce.number().int().min(1).max(3650).default(30), hardLock: z.boolean().default(true), maxChanges: z.coerce.number().int().min(0).max(20).default(3), prefix: z.string().regex(/^[A-Z0-9]{2,10}$/).default('LIC') }),
-  deleteKeys: z.object({ keys: z.array(keySchema).min(1).max(1000) }),
-  restore: z.object({ backup: z.object({ tables: z.record(z.array(z.record(z.any()))) }) }),
-  toggle: z.object({ featureId: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() }),
-  featureConfig: z.object({ featureId: z.string().max(32), config: z.record(z.any()) }),
-  adminFeature: z.object({ deviceId: z.string().min(10).max(32), featureId: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() }),
-  matchSave: z.object({ category: z.string().trim().min(1).max(50), result: z.enum(['win','lose','draw']), kills: z.coerce.number().int().min(0).max(10000).default(0), deaths: z.coerce.number().int().min(0).max(10000).default(0), assists: z.coerce.number().int().min(0).max(10000).default(0), duration: z.coerce.number().int().min(0).max(86400).default(0), sessionId: z.string().max(64).optional(), idempotencyKey: z.string().max(64).optional() }),
-  history: z.object({ limit: limitSchema(50, 200) }),
-  leaderboard: z.object({ key: keySchema, category: z.string().max(50).optional(), metric: z.enum(['kills','deaths','wins','matches']).default('kills'), period: z.enum(['day','week','month','all']).default('all'), limit: limitSchema(20, 100) }),
-  replaySave: z.object({ matchId: z.string().min(1).max(64), events: z.array(z.object({ t: z.number().int().nonnegative(), type: z.string().max(32), data: z.record(z.any()).optional() }).passthrough()).max(1000) }),
-  replayGet: z.object({ replayId: z.string().max(64).optional(), matchId: z.string().max(64).optional() }).refine(v => v.replayId || v.matchId, 'Cần replayId hoặc matchId'),
-  configSave: z.object({ config: z.record(z.any()) }),
-
-  proxyAdd: z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]{2,32}$/).optional(), protocol: z.enum(['http', 'https', 'socks5']), host: z.string().min(1).max(255), port: z.coerce.number().int().min(1).max(65535), username: z.string().max(128).optional(), password: z.string().max(128).optional(), label: z.string().max(64).optional(), weight: z.coerce.number().int().min(1).max(100).default(1), enabled: z.boolean().default(true), requirePlan: planSchema.default('PRO') }),
-  proxyUpdate: z.object({ id: z.string().min(1).max(64), enabled: z.boolean().optional(), weight: z.coerce.number().int().min(1).max(100).optional(), requirePlan: planSchema.optional(), label: z.string().max(64).optional() }),
-  proxyDelete: z.object({ id: z.string().min(1).max(64) }),
-  proxyTest:   z.object({ id: z.string().min(1).max(64) }),
-  proxyList:   z.object({ enabled: z.boolean().optional() }),
-  proxyRequest: z.object({ key: keySchema, url: z.string().url(), method: z.enum(['GET','POST','PUT','DELETE','PATCH','HEAD','OPTIONS']).default('GET'), headers: z.record(z.string()).optional(), body: z.any().optional(), timeoutMs: z.coerce.number().int().min(1000).max(60000).default(15000), rotation: z.enum(['auto','sticky']).default('auto') }),
-  proxyIpWhitelist: z.object({ key: keySchema, ips: z.array(z.string().max(64)).max(50) }),
-  proxyStickyClear: z.object({ key: keySchema }),
-
-  presetAdd: z.object({ name: z.string().min(1).max(64), description: z.string().max(255).optional(), game: z.string().min(1).max(32), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean().default(true), config: z.record(z.any()).optional() })).min(1).max(50), requirePlan: planSchema.default('PRO') }),
-  presetDelete: z.object({ id: z.string().min(1).max(64) }),
-  presetApply:  z.object({ key: keySchema, presetId: z.string().min(1).max(64) }),
-
-  annAdd: z.object({ title: z.string().min(1).max(128), body: z.string().min(1).max(2000), level: z.enum(['info','warn','critical']).default('info'), target: z.string().max(64).default('all'), startsAt: z.coerce.number().int().optional(), expiresAt: z.coerce.number().int().optional() }),
-  annDelete: z.object({ id: z.string().min(1).max(64) }),
-
-  injectV2: z.object({ key: keySchema, game: z.string().min(1).max(32), mods: z.array(z.string().max(32)).optional(), appVersion: z.string().max(32).optional(), deviceId: z.string().max(64).optional(), supportedMods: z.array(z.string().max(32)).optional() }),
-  injectRedeem: z.object({ sid: z.string().min(8).max(64), key: keySchema }),
-
-  crash: z.object({ key: keySchema.optional(), appVersion: z.string().max(32).optional(), game: z.string().max(32).optional(), stack: z.string().min(1).max(20000), context: z.record(z.any()).optional() }),
-
-  appVersionAdd: z.object({ platform: z.enum(['android','ios','pc']), version: z.string().min(1).max(32), downloadUrl: z.string().url(), notes: z.string().max(1000).optional(), forceUpdate: z.boolean().default(false), minSupported: z.string().max(32) }),
-  appCheck: z.object({ platform: z.enum(['android','ios','pc']), currentVersion: z.string().max(32) }),
-
-  killSwitch: z.object({ id: z.string().min(1).max(64), reason: z.string().min(1).max(255) }),
-  killSwitchOff: z.object({ id: z.string().min(1).max(64) }),
-
-  modConfigSet: z.object({ key: keySchema, game: z.string().max(32).optional(), modId: z.string().min(1).max(32), config: z.record(z.any()) }),
-  modEnableBulk: z.object({ key: keySchema, game: z.string().max(32).optional(), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() })).min(1).max(50) }),
-
-  /* MỚI v7.0.0 */
-  revenueAdd: z.object({ key: keySchema, amount: z.coerce.number().min(0), currency: z.string().max(8).default('VND'), plan: planSchema.optional(), paymentMethod: z.enum(['momo','vnpay','bank','manual','other']).default('manual'), transactionId: z.string().max(128).optional(), note: z.string().max(500).optional() }),
-  telemetry: z.object({ key: keySchema.optional(), deviceId: z.string().max(64).optional(), event: z.string().min(1).max(64), data: z.record(z.any()).optional() }),
-  offsetsSet: z.object({ game: z.string().min(1).max(32), gameVersion: z.string().min(1).max(32), offsetName: z.string().min(1).max(64), offsetValue: z.coerce.number().int().optional(), signature: z.string().max(256).optional(), module: z.string().max(64).default('libil2cpp.so'), description: z.string().max(255).optional(), active: z.boolean().default(true) }),
-  payloadSet: z.object({ modId: z.string().max(32), game: z.string().max(32), gameVersion: z.string().max(32), type: z.enum(['lua_script','native_lib','config_only']), dataBase64: z.string().min(1).max(5 * 1024 * 1024) }),
-  modReport: z.object({ key: keySchema, modId: z.string().max(32), game: z.string().max(32).optional(), gameVersion: z.string().max(32).optional(), status: z.enum(['ok','error']), errorMsg: z.string().max(2000).optional() }),
-  heartbeat: z.object({ key: keySchema, sid: z.string().max(64), game: z.string().max(32).optional(), gameVersion: z.string().max(32).optional(), activeMods: z.array(z.string().max(32)).max(50).default([]), fps: z.coerce.number().int().min(0).max(1000).optional(), memoryKb: z.coerce.number().int().min(0).max(10000000).optional() }),
-  toggleSmart: z.object({ key: keySchema, modId: z.string().max(32), enabled: z.boolean(), autoDeps: z.boolean().default(true) }),
-  profileApply: z.object({ key: keySchema, profile: z.enum(['stealth','balanced','rage']) })
-};
-
-function validate(schema) {
-  return (req, res, next) => {
-    const r = schema.safeParse(req.body ?? {});
-    if (!r.success) {
-      const issue = r.error.issues[0];
-      return res.status(400).json({ ok: false, msg: `${issue.path.join('.') || 'body'}: ${issue.message}` });
-    }
-    req.body = r.data;
-    next();
-  };
-}
-
-/* =====================================================================
- * 9. AUTH / KEY ROUTES (giữ nguyên + hook session)
+ * 9. AUTH / KEY (COMPAT)
  * ===================================================================== */
 function handleKeyAuth(req, res) {
   const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
@@ -1113,17 +767,13 @@ function handleKeyAuth(req, res) {
     bump('key_activated');
   }
   const t = issueTokens(row);
-  // Ghi session
-  const sid = 'SE-' + crypto.randomBytes(8).toString('hex');
-  q.insertSession.run({ id: sid, key: row.key, deviceId: t.deviceId, ip: req.ip || null, ua: req.headers['user-agent'] || null, startedAt: Date.now() });
   res.json({
     ok: true, success: true, status: 'success', msg: 'OK',
     plan: row.plan, expire: new Date(row.expires_at).getTime(), expiresAt: new Date(row.expires_at).getTime(),
     isDeviceRegistered: !!(row.iccid && row.meid), deviceId: t.deviceId,
     deviceName: row.device_name || 'Thiết bị', hardLock: !!row.hard_lock,
     changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row),
-    accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, jwt: t.accessToken,
-    sessionId: sid
+    accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, jwt: t.accessToken
   });
 }
 ['/api/check-key', '/api/login', '/api/auth', '/api/verify', '/api/check'].forEach(p => app.post(p, keyLimiter, handleKeyAuth));
@@ -1164,7 +814,12 @@ app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
   if (iccid && meid && row.iccid && row.meid && (row.iccid !== iccid || row.meid !== meid))
     return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
   const t = issueTokens(row);
-  res.json({ ok: true, accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId: t.deviceId, plan: row.plan, expire: new Date(row.expires_at).getTime(), hardLock: !!row.hard_lock, deviceName: row.device_name, changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row) });
+  res.json({
+    ok: true, accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId: t.deviceId,
+    plan: row.plan, expire: new Date(row.expires_at).getTime(),
+    hardLock: !!row.hard_lock, deviceName: row.device_name,
+    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row)
+  });
 });
 
 app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
@@ -1190,7 +845,13 @@ app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
 
 app.get('/api/device-info', requireAuth, (req, res) => {
   const r = req.license;
-  res.json({ ok: true, bound: true, deviceId: req.deviceId, deviceName: r.device_name, iccidMasked: maskId(r.iccid), meidMasked: maskId(r.meid), registeredAt: r.registered_at, plan: r.plan, hardLock: !!r.hard_lock, changeCount: r.change_count, maxChanges: r.max_changes, remainChanges: remainChanges(r), renewCount: r.renew_count, lastRenewAt: r.last_renew_at });
+  res.json({
+    ok: true, bound: true, deviceId: req.deviceId, deviceName: r.device_name,
+    iccidMasked: maskId(r.iccid), meidMasked: maskId(r.meid),
+    registeredAt: r.registered_at, plan: r.plan, hardLock: !!r.hard_lock,
+    changeCount: r.change_count, maxChanges: r.max_changes, remainChanges: remainChanges(r),
+    renewCount: r.renew_count, lastRenewAt: r.last_renew_at
+  });
 });
 
 app.post('/api/change-device', keyLimiter, validate(S.change), (req, res) => {
@@ -1229,7 +890,6 @@ app.get('/api/features', requireAuth, (req, res) => {
   const saved = Object.fromEntries(getFeatureRows.all(req.deviceId).map(r => [r.feature_id, r]));
   const features = Object.entries(FEATURES).map(([id, f]) => ({
     id, description: f.description, requiredPlan: f.plan, category: f.category, games: f.games,
-    riskLevel: f.riskLevel, detectable: f.detectable, requires: f.requires, conflicts: f.conflicts, tags: f.tags,
     available: canUse(req.license.plan, id),
     killed: isFeatureKilled(id),
     enabled: !!saved[id]?.enabled && canUse(req.license.plan, id) && !isFeatureKilled(id),
@@ -1281,7 +941,12 @@ app.post('/api/match/save', requireAuth, validate(S.matchSave), (req, res) => {
     const existing = db.prepare('SELECT id FROM matches WHERE device_id = ? AND idempotency_key = ?').get(req.deviceId, idem);
     if (existing) return res.json({ ok: true, msg: 'Đã lưu trước đó (idempotent)', matchId: existing.id, idempotent: true });
   }
-  const match = { id: 'M-' + crypto.randomBytes(8).toString('hex'), deviceId: req.deviceId, deviceName: req.license.device_name, plan: req.license.plan, category: b.category, result: b.result, kills: b.kills, deaths: b.deaths, assists: b.assists, duration: b.duration, sessionId: b.sessionId || null, timestamp: Date.now(), idem };
+  const match = {
+    id: 'M-' + crypto.randomBytes(8).toString('hex'),
+    deviceId: req.deviceId, deviceName: req.license.device_name, plan: req.license.plan,
+    category: b.category, result: b.result, kills: b.kills, deaths: b.deaths, assists: b.assists,
+    duration: b.duration, sessionId: b.sessionId || null, timestamp: Date.now(), idem
+  };
   db.transaction(() => { insertMatch.run(match); trimMatches.run(req.deviceId, req.deviceId); })();
   bump('match_saved');
   res.json({ ok: true, msg: 'Đã lưu match', matchId: match.id });
@@ -1292,11 +957,8 @@ app.post('/api/match/history', requireAuth, validate(S.history), (req, res) => {
   res.json({ ok: true, total: rows.length, matches: rows });
 });
 
-/* SỬA: thêm auth bằng key cho leaderboard */
-app.post('/api/leaderboard', keyLimiter, validate(S.leaderboard), (req, res) => {
-  const { key, category, metric, period, limit } = req.body;
-  const { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
+app.post('/api/leaderboard', validate(S.leaderboard), (req, res) => {
+  const { category, metric, period, limit } = req.body;
   const periods = { day: 86400000, week: 7 * 86400000, month: 30 * 86400000 };
   const cutoff = period === 'all' ? 0 : Date.now() - periods[period];
   const params = [cutoff];
@@ -1306,8 +968,14 @@ app.post('/api/leaderboard', keyLimiter, validate(S.leaderboard), (req, res) => 
   const rows = db.prepare(`SELECT device_id, MAX(device_name) AS device_name, MAX(plan) AS plan,
       SUM(kills) AS kills, SUM(deaths) AS deaths, SUM(result = 'win') AS wins, COUNT(*) AS matches
     FROM matches WHERE ${where} GROUP BY device_id ORDER BY ${metric} DESC LIMIT ?`).all(...params);
-  res.json({ ok: true, metric, period, total: rows.length,
-    leaderboard: rows.map((d, i) => ({ rank: i + 1, player: d.device_name || 'Player', plan: d.plan, tag: d.device_id.slice(0, 6), kills: d.kills, deaths: d.deaths, wins: d.wins, matches: d.matches, kd: d.deaths > 0 ? +(d.kills / d.deaths).toFixed(2) : d.kills })) });
+  res.json({
+    ok: true, metric, period, total: rows.length,
+    leaderboard: rows.map((d, i) => ({
+      rank: i + 1, player: d.device_name || 'Player', plan: d.plan, tag: d.device_id.slice(0, 6),
+      kills: d.kills, deaths: d.deaths, wins: d.wins, matches: d.matches,
+      kd: d.deaths > 0 ? +(d.kills / d.deaths).toFixed(2) : d.kills
+    }))
+  });
 });
 
 /* =====================================================================
@@ -1319,12 +987,15 @@ app.post('/api/replay/save', requireAuth, validate(S.replaySave), (req, res) => 
   if (!owns) return res.status(404).json({ ok: false, msg: 'Match không tồn tại' });
   const id = 'R-' + crypto.randomBytes(8).toString('hex');
   db.transaction(() => {
-    db.prepare('INSERT INTO replays (id, match_id, device_id, events, timestamp) VALUES (?, ?, ?, ?, ?)').run(id, matchId, req.deviceId, JSON.stringify(events), Date.now());
-    db.prepare(`DELETE FROM replays WHERE device_id = ? AND id NOT IN (SELECT id FROM replays WHERE device_id = ? ORDER BY timestamp DESC LIMIT 100)`).run(req.deviceId, req.deviceId);
+    db.prepare('INSERT INTO replays (id, match_id, device_id, events, timestamp) VALUES (?, ?, ?, ?, ?)')
+      .run(id, matchId, req.deviceId, JSON.stringify(events), Date.now());
+    db.prepare(`DELETE FROM replays WHERE device_id = ? AND id NOT IN
+      (SELECT id FROM replays WHERE device_id = ? ORDER BY timestamp DESC LIMIT 100)`).run(req.deviceId, req.deviceId);
   })();
   bump('replay_saved');
   res.json({ ok: true, msg: 'Đã lưu replay', replayId: id });
 });
+
 app.post('/api/replay/get', requireAuth, validate(S.replayGet), (req, res) => {
   const { replayId, matchId } = req.body;
   const row = replayId
@@ -1333,13 +1004,14 @@ app.post('/api/replay/get', requireAuth, validate(S.replayGet), (req, res) => {
   if (!row) return res.status(404).json({ ok: false, msg: 'Không tìm thấy' });
   res.json({ ok: true, replay: { id: row.id, matchId: row.match_id, events: JSON.parse(row.events), timestamp: row.timestamp } });
 });
+
 app.post('/api/replay/list', requireAuth, validate(S.history), (req, res) => {
   const rows = db.prepare('SELECT id, match_id, timestamp, events FROM replays WHERE device_id = ? ORDER BY timestamp DESC LIMIT ?').all(req.deviceId, req.body.limit);
   res.json({ ok: true, total: rows.length, replays: rows.map(r => ({ id: r.id, matchId: r.match_id, timestamp: r.timestamp, eventCount: JSON.parse(r.events).length })) });
 });
 
 /* =====================================================================
- * 13. CONFIG SYNC
+ * 13. CONFIG SYNC (auth)
  * ===================================================================== */
 app.post('/api/config/save-auth', requireAuth, validate(S.configSave), (req, res) => {
   db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
@@ -1362,6 +1034,8 @@ const compatKeySchema = z.object({
   timestamp: z.number().optional(), hwid: z.string().max(128).optional(),
   iccid: iccidSchema.optional(), meid: meidSchema.optional(), deviceName: nameSchema.optional()
 }).passthrough();
+
+function resolveDeviceId(row) { return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key); }
 
 app.post('/api/mod/toggle', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
@@ -1412,11 +1086,8 @@ app.post('/api/mod/status', keyLimiter, (req, res) => {
   res.json({ ok: true, state });
 });
 
-/* =====================================================================
- * 15. INJECT V2 (kèm offsets + payload + config đầy đủ)
- * ===================================================================== */
-app.post('/api/inject', proxyLimiter, keyRateLimit(), validate(S.injectV2), (req, res) => {
-  const { key, game, mods: requestedMods, appVersion, supportedMods } = req.body;
+app.post('/api/inject', proxyLimiter, validate(S.injectV2), (req, res) => {
+  const { key, game, mods: requestedMods, appVersion } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
   const g = GAMES[game];
@@ -1435,21 +1106,9 @@ app.post('/api/inject', proxyLimiter, keyRateLimit(), validate(S.injectV2), (req
     if (!f) return false;
     if ((f.games || []).length && !f.games.includes(game)) return false;
     if (isFeatureKilled(m)) return false;
-    if (supportedMods && supportedMods.length && !supportedMods.includes(m)) return false; // client cũ không hỗ trợ mod mới
     return canUse(row.plan, m);
   });
   if (!mods.length) return res.status(400).json({ ok: false, msg: 'Không có mod nào hợp lệ cho game này' });
-
-  /* Lấy config đầy đủ cho từng mod */
-  const saved = Object.fromEntries(getFeatureRows.all(deviceIdResolved).map(r => [r.feature_id, r]));
-  const modsWithConfig = mods.map(m => {
-    const cfgRaw = saved[m]?.config ? JSON.parse(saved[m].config) : {};
-    const v = validateModConfig(m, cfgRaw);
-    return { id: m, config: v.ok ? v.data : {}, requirements: q.getRequirements.all(m).map(r => r.offset_name) };
-  });
-
-  /* Lấy offsets */
-  const offsets = getOffsetsForGame(game, g.version);
 
   const sid = 'SID-' + crypto.randomBytes(10).toString('hex').toUpperCase();
   const now = Date.now();
@@ -1460,11 +1119,9 @@ app.post('/api/inject', proxyLimiter, keyRateLimit(), validate(S.injectV2), (req
   auditLog('INJECT_V2', { ip: req.ip, key: row.key, game, mods, sid });
   bump('inject_v2_total');
   res.json({
-    ok: true, sid, mods, modsWithConfig, game, deviceId: deviceIdResolved,
+    ok: true, sid, mods, game, deviceId: deviceIdResolved,
     expiresAt, expiresIn: 60, signature, gameVersion: g.version,
-    offsets: offsets.offsets.map(o => ({ name: o.offset_name, value: o.offset_value, module: o.module, signature: o.signature })),
-    offsetsFallback: offsets.fallback, offsetsVersion: offsets.version,
-    payloadBase64: Buffer.from(JSON.stringify({ sid, game, mods: modsWithConfig, deviceId: deviceIdResolved, issuedAt: now, expiresAt, signature, plan: row.plan, offsets: offsets.offsets })).toString('base64')
+    payloadBase64: Buffer.from(JSON.stringify({ sid, game, mods, deviceId: deviceIdResolved, issuedAt: now, expiresAt, signature, plan: row.plan })).toString('base64')
   });
 });
 
@@ -1480,7 +1137,13 @@ app.post('/api/inject/redeem', keyLimiter, validate(S.injectRedeem), (req, res) 
 });
 
 app.get('/api/games', (req, res) => {
-  res.json({ ok: true, games: Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, version: g.version, enabled: g.enabled, minAppVersion: g.minAppVersion, modCount: (MODS_BY_GAME[id] || []).length })) });
+  res.json({
+    ok: true,
+    games: Object.entries(GAMES).map(([id, g]) => ({
+      id, name: g.name, version: g.version, enabled: g.enabled,
+      minAppVersion: g.minAppVersion, modCount: (MODS_BY_GAME[id] || []).length
+    }))
+  });
 });
 
 app.post('/api/games/:gameId/mods', (req, res) => {
@@ -1491,10 +1154,18 @@ app.post('/api/games/:gameId/mods', (req, res) => {
   if (!g) return res.status(404).json({ ok: false, msg: 'Game không tồn tại' });
   const { row, status, msg } = lookupKey(p.data.key);
   if (!row) return res.status(status).json({ ok: false, msg });
+
   const saved = Object.fromEntries(getFeatureRows.all(resolveDeviceId(row)).map(r => [r.feature_id, r]));
   const mods = (MODS_BY_GAME[gameId] || []).map(id => {
     const f = FEATURES[id];
-    return { id, description: f.description, category: f.category, requiredPlan: f.plan, riskLevel: f.riskLevel, detectable: f.detectable, requires: f.requires, conflicts: f.conflicts, available: canUse(row.plan, id), killed: isFeatureKilled(id), enabled: !!saved[id]?.enabled && canUse(row.plan, id) && !isFeatureKilled(id), config: saved[id]?.config ? JSON.parse(saved[id].config) : null, configSchema: f.configSchema || null };
+    return {
+      id, description: f.description, category: f.category, requiredPlan: f.plan,
+      available: canUse(row.plan, id),
+      killed: isFeatureKilled(id),
+      enabled: !!saved[id]?.enabled && canUse(row.plan, id) && !isFeatureKilled(id),
+      config: saved[id]?.config ? JSON.parse(saved[id].config) : null,
+      configSchema: f.configSchema || null
+    };
   });
   res.json({ ok: true, game: { id: gameId, name: g.name, version: g.version, enabled: g.enabled }, plan: row.plan, mods });
 });
@@ -1524,112 +1195,14 @@ app.post('/api/mod/bulk', proxyLimiter, validate(S.modEnableBulk), (req, res) =>
   res.json({ ok: true, applied, errors });
 });
 
-/* =====================================================================
- * 15.1 MOD ROUTES MỚI v7.0.0
- * ===================================================================== */
-
-/* Toggle có kiểm tra dependency/conflict + auto bật mod phụ thuộc */
-app.post('/api/mod/toggle-smart', keyLimiter, keyRateLimit(), validate(S.toggleSmart), (req, res) => {
-  const { key, modId, enabled, autoDeps } = req.body;
-  const { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  if (!FEATURES[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
-  if (!canUse(row.plan, modId)) return res.status(403).json({ ok: false, msg: `Cần gói ${FEATURES[modId].plan}` });
-  if (isFeatureKilled(modId)) return res.status(423).json({ ok: false, msg: 'Mod bị tắt khẩn cấp' });
-
-  const deviceId = resolveDeviceId(row);
-  const current = getFeatureRows.all(deviceId).filter(r => r.enabled).map(r => r.feature_id);
-
-  if (enabled) {
-    const check = canEnableMod(modId, current);
-    if (!check.ok) return res.status(409).json({ ok: false, msg: check.msg, missing: check.missing, conflicts: check.conflicts });
-  }
-
-  const toEnable = enabled && autoDeps ? Array.from(resolveDependencies(modId)) : [modId];
-  const applied = [];
-  db.transaction(() => {
-    for (const m of toEnable) {
-      if (!FEATURES[m]) continue;
-      if (!canUse(row.plan, m)) continue;
-      upsertFeature.run({ deviceId, featureId: m, enabled: enabled ? 1 : 0, config: null, now: Date.now() });
-      q.logModUsage.run(row.key, deviceId, null, m, enabled ? 1 : 0, Date.now());
-      applied.push(m);
-    }
-  })();
-  res.json({ ok: true, modId, enabled, applied });
-});
-
-/* Áp profile */
-app.post('/api/mod/profile', keyLimiter, validate(S.profileApply), (req, res) => {
-  const { key, profile } = req.body;
-  const { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  const prof = MOD_PROFILES[profile];
-  if (!prof) return res.status(400).json({ ok: false, msg: 'Profile không tồn tại' });
-  const deviceId = resolveDeviceId(row);
-  const applied = [], skipped = [];
-  db.transaction(() => {
-    db.prepare('UPDATE features SET enabled = 0 WHERE device_id = ?').run(deviceId);
-    for (const m of prof.mods) {
-      if (!FEATURES[m]) { skipped.push(m); continue; }
-      if (!canUse(row.plan, m) || isFeatureKilled(m)) { skipped.push(m); continue; }
-      upsertFeature.run({ deviceId, featureId: m, enabled: 1, config: null, now: Date.now() });
-      q.logModUsage.run(row.key, deviceId, null, m, 1, Date.now());
-      applied.push(m);
-    }
-  })();
-  auditLog('PROFILE_APPLY', { ip: req.ip, key: row.key, profile, applied });
-  res.json({ ok: true, profile, description: prof.description, applied, skipped });
-});
-
-/* Heartbeat */
-app.post('/api/mod/heartbeat', keyLimiter, validate(S.heartbeat), (req, res) => {
-  const { key, sid, game, gameVersion, activeMods, fps, memoryKb } = req.body;
-  const { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  q.insertHeartbeat.run({ key: row.key, sid, game: game || null, gameVersion: gameVersion || null, activeMods: JSON.stringify(activeMods), fps: fps || null, memoryKb: memoryKb || null, lastSeen: Date.now() });
-  res.json({ ok: true, ttl: 60 });
-});
-
-/* Report */
-app.post('/api/mod/report', keyLimiter, validate(S.modReport), (req, res) => {
-  const { key, modId, game, gameVersion, status, errorMsg } = req.body;
-  const { row } = lookupKey(key);
-  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
-  q.insertModReport.run(row.key, modId, game || null, gameVersion || null, status, errorMsg || null, Date.now());
-  bump('mod_report_' + status);
-  res.json({ ok: true });
-});
-
-/* Payload mod */
-app.post('/api/mod/payload', keyLimiter, keyRateLimit(), validate(z.object({
-  key: keySchema, modId: z.string().max(32), game: z.string().max(32), gameVersion: z.string().max(32)
-})), (req, res) => {
-  const { key, modId, game, gameVersion } = req.body;
-  const { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  if (!FEATURES[modId]) return res.status(400).json({ ok: false, msg: 'Mod không tồn tại' });
-  const payload = q.getPayload.get(modId, game, gameVersion);
-  if (!payload) return res.status(404).json({ ok: false, msg: 'Chưa có payload cho version này', gameVersion });
-  const expected = signPayload(modId, game, gameVersion, payload.payload_hash);
-  if (expected !== payload.signature) return res.status(500).json({ ok: false, msg: 'Payload hỏng' });
-  const offsets = getOffsetsForGame(game, gameVersion);
-  const requirements = q.getRequirements.all(modId);
-  const missing = requirements.filter(r => !offsets.offsets.find(o => o.offset_name === r.offset_name));
-  if (missing.length) return res.status(426).json({ ok: false, msg: 'Thiếu offset', missing: missing.map(m => m.offset_name) });
-  auditLog('MOD_PAYLOAD', { ip: req.ip, key: row.key, modId, game, gameVersion });
-  bump('mod_payload_total');
-  res.json({ ok: true, modId, game, gameVersion, payloadType: payload.payload_type, payloadBase64: payload.payload_data, payloadHash: payload.payload_hash, signature: payload.signature, offsets: offsets.offsets.map(o => ({ name: o.offset_name, value: o.offset_value, module: o.module })), offsetsFallback: offsets.fallback, offsetsVersion: offsets.version });
-});
-
-/* Preset apply / announcements / app check / crash / killswitch / config (giữ nguyên) */
 app.post('/api/preset/apply', keyLimiter, validate(S.presetApply), (req, res) => {
   const { key, presetId } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
   const preset = q.getPreset.get(presetId);
   if (!preset) return res.status(404).json({ ok: false, msg: 'Preset không tồn tại' });
-  if ((PLAN_RANK[row.plan] ?? 0) < (PLAN_RANK[preset.require_plan] ?? 0)) return res.status(403).json({ ok: false, msg: `Preset cần gói ${preset.require_plan}` });
+  if ((PLAN_RANK[row.plan] ?? 0) < (PLAN_RANK[preset.require_plan] ?? 0))
+    return res.status(403).json({ ok: false, msg: `Preset cần gói ${preset.require_plan}` });
   const mods = JSON.parse(preset.mods);
   const deviceId = resolveDeviceId(row);
   const applied = [], skipped = [];
@@ -1637,7 +1210,10 @@ app.post('/api/preset/apply', keyLimiter, validate(S.presetApply), (req, res) =>
     for (const m of mods) {
       if (!FEATURES[m.id] || !canUse(row.plan, m.id) || isFeatureKilled(m.id)) { skipped.push(m.id); continue; }
       let cfg = null;
-      if (m.config) { const v = validateModConfig(m.id, m.config); cfg = v.ok ? JSON.stringify(v.data) : null; }
+      if (m.config) {
+        const v = validateModConfig(m.id, m.config);
+        cfg = v.ok ? JSON.stringify(v.data) : null;
+      }
       upsertFeature.run({ deviceId, featureId: m.id, enabled: m.enabled ? 1 : 0, config: cfg, now: Date.now() });
       applied.push(m.id);
     }
@@ -1666,18 +1242,38 @@ app.post('/api/app/check', validate(S.appCheck), (req, res) => {
   const { platform, currentVersion } = req.body;
   const latest = q.getLatestVersion.get(platform);
   if (!latest) return res.json({ ok: true, updateRequired: false });
-  const cmp = (a, b) => { const pa = a.split('.').map(Number), pb = b.split('.').map(Number); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; } return 0; };
+  const cmp = (a, b) => {
+    const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  };
   const outdated = cmp(currentVersion, latest.version) < 0;
   const tooOld = cmp(currentVersion, latest.min_supported) < 0;
-  res.json({ ok: true, latest: { version: latest.version, downloadUrl: latest.download_url, notes: latest.notes }, updateRequired: outdated && (!!latest.force_update || tooOld), updateAvailable: outdated, forceUpdate: !!latest.force_update, minSupported: latest.min_supported });
+  res.json({
+    ok: true,
+    latest: { version: latest.version, downloadUrl: latest.download_url, notes: latest.notes },
+    updateRequired: outdated && (!!latest.force_update || tooOld),
+    updateAvailable: outdated,
+    forceUpdate: !!latest.force_update,
+    minSupported: latest.min_supported
+  });
 });
 
 app.post('/api/crash', keyLimiter, validate(S.crash), (req, res) => {
   const { key, appVersion, game, stack, context } = req.body;
   let deviceId = null;
-  if (key) { const r = lookupKey(key); if (r.row) deviceId = resolveDeviceId(r.row); }
+  if (key) {
+    const r = lookupKey(key);
+    if (r.row) deviceId = resolveDeviceId(r.row);
+  }
   const id = 'C-' + crypto.randomBytes(8).toString('hex');
-  q.insertCrash.run({ id, key: key || null, deviceId, appVersion: appVersion || null, game: game || null, stack, context: context ? JSON.stringify(context) : null, createdAt: Date.now() });
+  q.insertCrash.run({
+    id, key: key || null, deviceId, appVersion: appVersion || null, game: game || null,
+    stack, context: context ? JSON.stringify(context) : null, createdAt: Date.now()
+  });
   auditLog('CRASH', { ip: req.ip, key: key || null, game: game || null });
   bump('crash_total');
   res.json({ ok: true, id });
@@ -1694,11 +1290,11 @@ app.post('/api/config/save', keyLimiter, (req, res) => {
   if (!p.data.config) return res.status(400).json({ ok: false, msg: 'Thiếu config' });
   const { row, status, msg } = lookupKey(p.data.key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
+  db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
     .run(resolveDeviceId(row), JSON.stringify(p.data.config), Date.now());
   res.json({ ok: true, msg: 'Đã lưu config' });
 });
-
 app.post('/api/config/load', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1708,16 +1304,20 @@ app.post('/api/config/load', keyLimiter, (req, res) => {
   if (!r) return res.json({ ok: true, config: null });
   res.json({ ok: true, config: JSON.parse(r.config), updatedAt: r.updated_at });
 });
-
 app.post('/api/device-info', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
   const { row, status, msg } = lookupKey(p.data.key);
   if (!row) return res.status(status).json({ ok: false, msg });
   if (!row.iccid || !row.meid) return res.json({ ok: true, bound: false });
-  res.json({ ok: true, bound: true, deviceId: makeDeviceId(row.iccid, row.meid), deviceName: row.device_name, iccidMasked: maskId(row.iccid), meidMasked: maskId(row.meid), registeredAt: row.registered_at, plan: row.plan, hardLock: !!row.hard_lock, changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row), renewCount: row.renew_count, lastRenewAt: row.last_renew_at });
+  res.json({
+    ok: true, bound: true, deviceId: makeDeviceId(row.iccid, row.meid), deviceName: row.device_name,
+    iccidMasked: maskId(row.iccid), meidMasked: maskId(row.meid),
+    registeredAt: row.registered_at, plan: row.plan, hardLock: !!row.hard_lock,
+    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row),
+    renewCount: row.renew_count, lastRenewAt: row.last_renew_at
+  });
 });
-
 app.post('/api/refresh-key', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1727,17 +1327,8 @@ app.post('/api/refresh-key', keyLimiter, (req, res) => {
   res.json({ ok: true, ...t, expire: new Date(row.expires_at).getTime(), plan: row.plan });
 });
 
-/* Telemetry */
-app.post('/api/telemetry', keyLimiter, validate(S.telemetry), (req, res) => {
-  const { key, deviceId, event, data } = req.body;
-  let resolvedDevice = deviceId || null;
-  if (key) { const r = lookupKey(key); if (r.row) resolvedDevice = resolveDeviceId(r.row); }
-  q.insertTelemetry.run(key || null, resolvedDevice, event, data ? JSON.stringify(data) : null, Date.now());
-  res.json({ ok: true });
-});
-
 /* =====================================================================
- * 16. PROXY ROUTES
+ * 15. PROXY ROUTES
  * ===================================================================== */
 function checkProxyWhitelist(row, req) {
   const list = q.whitelistByKey.all(row.key).map(r => r.ip);
@@ -1745,9 +1336,8 @@ function checkProxyWhitelist(row, req) {
   const ip = req.ip || '';
   return list.some(allowed => ip === allowed || ip.endsWith(allowed));
 }
-app.post('/api/proxy/request', proxyLimiter, keyRateLimit(), validate(S.proxyRequest), async (req, res) => {
-  const { key, url, method, headers, body, timeoutMs } = req.body;
-  let { rotation } = req.body;
+app.post('/api/proxy/request', proxyLimiter, validate(S.proxyRequest), async (req, res) => {
+  const { key, url, method, headers, body, timeoutMs, rotation } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
   if (!canUse(row.plan, 'proxy_http')) return res.status(403).json({ ok: false, msg: `Gói ${row.plan} không dùng proxy` });
@@ -1776,7 +1366,7 @@ app.post('/api/proxy/list-available', keyLimiter, (req, res) => {
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
   const { row, status, msg } = lookupKey(p.data.key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  const all = listEnabledDecrypted().filter(x => (PLAN_RANK[row.plan] ?? 0) >= (PLAN_RANK[x.require_plan] ?? 0));
+  const all = q.listEnabled.all().filter(x => (PLAN_RANK[row.plan] ?? 0) >= (PLAN_RANK[x.require_plan] ?? 0));
   res.json({ ok: true, plan: row.plan, total: all.length, proxies: all.map(x => ({ id: x.id, protocol: x.protocol, host: x.host, port: x.port, label: x.label, health: x.health, latencyMs: x.latency_ms, successCount: x.success_count, failCount: x.fail_count })) });
 });
 app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
@@ -1787,40 +1377,15 @@ app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
   if (!checkProxyWhitelist(row, req)) return res.status(403).json({ ok: false, msg: 'IP không được phép' });
   const proxy = pickProxy(row.plan, row.key, 'auto');
   if (!proxy) return res.status(503).json({ ok: false, msg: 'Không có proxy' });
-  try { const r = await proxyFetch(proxy, { url: 'https://api.ipify.org?format=json', method: 'GET', timeoutMs: 10000 }); res.json({ ok: true, proxyId: proxy.id, ip: r.body.toString('utf8') }); }
-  catch (e) { res.status(502).json({ ok: false, msg: e.message }); }
+  try {
+    const r = await proxyFetch(proxy, { url: 'https://api.ipify.org?format=json', method: 'GET', timeoutMs: 10000 });
+    res.json({ ok: true, proxyId: proxy.id, ip: r.body.toString('utf8') });
+  } catch (e) { res.status(502).json({ ok: false, msg: e.message }); }
 });
 
 /* =====================================================================
- * 17. ADMIN ROUTER
+ * 16. ADMIN
  * ===================================================================== */
-const TABLE_COLUMNS = {
-  keys: ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at'],
-  key_history: ['id','key','action','data','at'],
-  matches: ['id','device_id','device_name','plan','category','result','kills','deaths','assists','duration','session_id','timestamp','idempotency_key'],
-  replays: ['id','match_id','device_id','events','timestamp'],
-  configs: ['device_id','config','updated_at'],
-  features: ['device_id','feature_id','enabled','config','updated_at'],
-  revoked_tokens: ['jti','exp'],
-  proxies: ['id','protocol','host','port','username','password','label','weight','enabled','require_plan','health','last_check','latency_ms','success_count','fail_count','created_at'],
-  proxy_whitelist: ['key','ip','created_at'],
-  proxy_usage: ['id','key','proxy_id','target_host','status','latency_ms','at'],
-  proxy_sticky: ['key','proxy_id','expires_at'],
-  presets: ['id','name','description','game','mods','require_plan','created_at'],
-  announcements: ['id','title','body','level','target','starts_at','expires_at','created_at'],
-  injections: ['sid','key','device_id','game','mods','signature','ip','expires_at','used','created_at'],
-  crash_reports: ['id','key','device_id','app_version','game','stack','context','created_at'],
-  app_versions: ['id','platform','version','download_url','notes','force_update','min_supported','created_at'],
-  kill_switch: ['id','reason','enabled','created_at'],
-  mod_usage: ['id','key','device_id','game','feature_id','enabled','at'],
-  game_offsets: ['id','game','game_version','offset_name','module','offset_value','signature','description','required','active','created_at'],
-  mod_payloads: ['id','mod_id','game','game_version','payload_type','payload_data','payload_hash','signature','active','created_at'],
-  feature_requirements: ['mod_id','offset_name','required'],
-  revenue: ['id','key','amount','currency','plan','payment_method','transaction_id','note','created_at'],
-  sessions: ['id','key','device_id','ip','user_agent','started_at','last_seen','ended_at'],
-  daily_stats: ['date','active_keys','new_keys','expired_keys','renewed_keys','total_matches','total_crashes','total_injections','total_revenue','proxy_success_rate','avg_latency_ms','unique_devices','updated_at']
-};
-
 const admin = express.Router();
 admin.use(adminLimiter, requireAdmin);
 
@@ -1848,7 +1413,8 @@ admin.post('/set-hardlock', validate(S.setHardLock), (req, res) => {
 admin.post('/reset-changes', validate(S.key), (req, res) => {
   const row = q.getKey.get(req.body.key);
   if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
-  q.resetChanges.run(row.key); addHistory(row.key, 'RESET_CHANGES');
+  q.resetChanges.run(row.key);
+  addHistory(row.key, 'RESET_CHANGES');
   res.json({ ok: true, msg: 'Đã reset' });
 });
 admin.post('/renew', validate(S.renew), (req, res) => {
@@ -1908,8 +1474,6 @@ admin.post('/feature-list', validate(z.object({ deviceId: z.string().min(10).max
   const rows = getFeatureRows.all(req.body.deviceId);
   res.json({ ok: true, features: rows.map(r => ({ featureId: r.feature_id, enabled: !!r.enabled, config: r.config ? JSON.parse(r.config) : null })) });
 });
-
-/* Stats cũ + mở rộng */
 admin.post('/stats', (req, res) => {
   const now = new Date().toISOString();
   const one = (sql, ...p) => db.prepare(sql).get(...p).c;
@@ -1917,102 +1481,55 @@ admin.post('/stats', (req, res) => {
   const topCategories = db.prepare('SELECT category, COUNT(*) c FROM matches GROUP BY category ORDER BY c DESC LIMIT 10').all();
   const topMods = q.modUsageTop.all(Date.now() - 7 * 86400000);
   res.json({
-    ok: true, total: one('SELECT COUNT(*) c FROM keys'), active: one('SELECT COUNT(*) c FROM keys WHERE expires_at > ?', now),
-    expired: one('SELECT COUNT(*) c FROM keys WHERE expires_at <= ?', now), unused: one('SELECT COUNT(*) c FROM keys WHERE used = 0'),
-    bound: one('SELECT COUNT(*) c FROM keys WHERE iccid IS NOT NULL'), hardLocked: one('SELECT COUNT(*) c FROM keys WHERE hard_lock = 1'),
-    byPlan, uptime: Math.floor(process.uptime()), totalMatches: one('SELECT COUNT(*) c FROM matches'),
-    totalReplays: one('SELECT COUNT(*) c FROM replays'), revokedTokens: one('SELECT COUNT(*) c FROM revoked_tokens'),
-    totalProxies: one('SELECT COUNT(*) c FROM proxies'), enabledProxies: one('SELECT COUNT(*) c FROM proxies WHERE enabled = 1'),
-    totalInjections: one('SELECT COUNT(*) c FROM injections'), totalCrashes: one('SELECT COUNT(*) c FROM crash_reports'),
-    activeKills: one('SELECT COUNT(*) c FROM kill_switch WHERE enabled = 1'), totalPresets: one('SELECT COUNT(*) c FROM presets'),
-    totalRevenue: db.prepare('SELECT COALESCE(SUM(amount),0) s FROM revenue').get().s,
-    liveMods: q.liveHeartbeats.all(Date.now() - 120000).length,
-    topCategories, topMods, requests: metrics.requests, errors: metrics.errors, slow: metrics.slow, counters: metrics.counters
+    ok: true,
+    total: one('SELECT COUNT(*) c FROM keys'),
+    active: one('SELECT COUNT(*) c FROM keys WHERE expires_at > ?', now),
+    expired: one('SELECT COUNT(*) c FROM keys WHERE expires_at <= ?', now),
+    unused: one('SELECT COUNT(*) c FROM keys WHERE used = 0'),
+    bound: one('SELECT COUNT(*) c FROM keys WHERE iccid IS NOT NULL'),
+    hardLocked: one('SELECT COUNT(*) c FROM keys WHERE hard_lock = 1'),
+    byPlan, uptime: Math.floor(process.uptime()),
+    totalMatches: one('SELECT COUNT(*) c FROM matches'),
+    totalReplays: one('SELECT COUNT(*) c FROM replays'),
+    revokedTokens: one('SELECT COUNT(*) c FROM revoked_tokens'),
+    totalProxies: one('SELECT COUNT(*) c FROM proxies'),
+    enabledProxies: one('SELECT COUNT(*) c FROM proxies WHERE enabled = 1'),
+    totalInjections: one('SELECT COUNT(*) c FROM injections'),
+    totalCrashes: one('SELECT COUNT(*) c FROM crash_reports'),
+    activeKills: one('SELECT COUNT(*) c FROM kill_switch WHERE enabled = 1'),
+    totalPresets: one('SELECT COUNT(*) c FROM presets'),
+    topCategories, topMods,
+    requests: metrics.requests, errors: metrics.errors, slow: metrics.slow,
+    counters: metrics.counters
   });
 });
-
-/* Dashboard metrics mới */
-admin.post('/metrics/dashboard', validate(z.object({ range: z.enum(['1d','7d','30d','90d']).default('7d') })), (req, res) => {
-  const days = { '1d': 1, '7d': 7, '30d': 30, '90d': 90 }[req.body.range];
-  const since = Date.now() - days * 86400000;
-  const daily = db.prepare('SELECT * FROM daily_stats WHERE updated_at >= ? ORDER BY date ASC').all(since);
-  const revenueTotal = db.prepare('SELECT COALESCE(SUM(amount),0) s FROM revenue WHERE created_at >= ?').get(since).s;
-  const newKeys = db.prepare("SELECT COUNT(*) c FROM keys WHERE created_at >= ?").get(new Date(since).toISOString()).c;
-  const activeKeys = db.prepare("SELECT COUNT(*) c FROM keys WHERE expires_at > ?").get(new Date().toISOString()).c;
-  res.json({ ok: true, range: req.body.range, revenueTotal, newKeys, activeKeys, daily });
-});
-
-admin.post('/metrics/retention', (req, res) => {
-  const rows = db.prepare(`SELECT date(started_at/1000, 'unixepoch') d, COUNT(DISTINCT key) users FROM sessions WHERE started_at >= ? GROUP BY d ORDER BY d DESC LIMIT 30`).all(Date.now() - 30 * 86400000);
-  res.json({ ok: true, dailyActiveUsers: rows });
-});
-
-admin.post('/revenue/add', validate(S.revenueAdd), (req, res) => {
-  const b = req.body;
-  const row = q.getKey.get(b.key);
-  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
-  q.insertRevenue.run({ key: b.key, amount: b.amount, currency: b.currency, plan: b.plan || row.plan, paymentMethod: b.paymentMethod, transactionId: b.transactionId || null, note: b.note || null, createdAt: Date.now() });
-  auditLog('REVENUE_ADD', { ip: req.ip, key: b.key, amount: b.amount });
-  res.json({ ok: true });
-});
-admin.post('/revenue/list', validate(z.object({ limit: limitSchema(100, 1000) })), (req, res) => {
-  const rows = q.listRevenue.all(req.body.limit);
-  res.json({ ok: true, total: rows.length, revenue: rows });
-});
-
-/* Offsets */
-admin.post('/offsets/set', validate(S.offsetsSet), (req, res) => {
-  const b = req.body;
-  q.upsertOffset.run({ game: b.game, gameVersion: b.gameVersion, offsetName: b.offsetName, offsetValue: b.offsetValue ?? null, signature: b.signature ?? null, module: b.module, description: b.description ?? null, active: b.active ? 1 : 0, createdAt: Date.now() });
-  auditLog('OFFSET_SET', { ip: req.ip, game: b.game, version: b.gameVersion, name: b.offsetName });
-  res.json({ ok: true });
-});
-admin.post('/offsets/list', (req, res) => {
-  res.json({ ok: true, offsets: q.listOffsets.all() });
-});
-
-/* Payload */
-admin.post('/payload/set', validate(S.payloadSet), (req, res) => {
-  const b = req.body;
-  const buf = Buffer.from(b.dataBase64, 'base64');
-  const hash = crypto.createHash('sha256').update(buf).digest('hex');
-  const sig = signPayload(b.modId, b.game, b.gameVersion, hash);
-  q.insertPayload.run({ modId: b.modId, game: b.game, gameVersion: b.gameVersion, type: b.type, data: b.dataBase64, hash, sig, createdAt: Date.now() });
-  auditLog('PAYLOAD_SET', { ip: req.ip, modId: b.modId, game: b.game, version: b.gameVersion, hash });
-  res.json({ ok: true, hash, signature: sig });
-});
-
-/* Reports */
-admin.post('/mod/reports', validate(z.object({ modId: z.string().max(32), status: z.enum(['ok','error']).default('error'), limit: limitSchema(100, 500) })), (req, res) => {
-  res.json({ ok: true, reports: q.listModReports.all(req.body.modId, req.body.status, req.body.limit) });
-});
-admin.post('/mod/heartbeats', (req, res) => {
-  res.json({ ok: true, live: q.liveHeartbeats.all(Date.now() - 120000) });
-});
-
-/* Telemetry */
-admin.post('/telemetry/list', validate(z.object({ event: z.string().max(64), limit: limitSchema(100, 1000) })), (req, res) => {
-  res.json({ ok: true, events: q.listTelemetry.all(req.body.event, req.body.limit) });
-});
-
-/* Backup / Restore */
 admin.post('/backup', (req, res) => {
   const tables = {};
-  Object.keys(TABLE_COLUMNS).forEach(t => { try { tables[t] = db.prepare(`SELECT * FROM ${t}`).all(); } catch {} });
+  Object.keys(TABLE_COLUMNS).forEach(t => { tables[t] = db.prepare(`SELECT * FROM ${t}`).all(); });
+  tables.proxies = db.prepare('SELECT * FROM proxies').all();
+  tables.proxy_whitelist = db.prepare('SELECT * FROM proxy_whitelist').all();
+  tables.presets = db.prepare('SELECT * FROM presets').all();
+  tables.announcements = db.prepare('SELECT * FROM announcements').all();
+  tables.app_versions = db.prepare('SELECT * FROM app_versions').all();
   auditLog('BACKUP', { ip: req.ip });
   res.json({ ok: true, backup: { version: VERSION, timestamp: new Date().toISOString(), tables } });
 });
 admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (req, res) => {
   const { tables } = req.body.backup;
   if (!Array.isArray(tables.keys)) return res.status(400).json({ ok: false, msg: 'Backup thiếu bảng keys' });
-  try { for (const [t, cols] of Object.entries(TABLE_COLUMNS)) { const rows = tables[t] || []; if (!Array.isArray(rows)) throw new Error(`Bảng ${t} không phải mảng`); } }
-  catch (e) { return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ: ' + e.message }); }
+  try {
+    for (const [table, cols] of Object.entries(TABLE_COLUMNS)) {
+      const rows = tables[table] || [];
+      if (!Array.isArray(rows)) throw new Error(`Bảng ${table} không phải mảng`);
+      rows.slice(0, 5).forEach(r => { if (typeof r !== 'object') throw new Error(`Bảng ${table} có row không hợp lệ`); });
+    }
+  } catch (e) { return res.status(400).json({ ok: false, msg: 'Backup không hợp lệ: ' + e.message }); }
   try {
     db.transaction(() => {
-      for (const [t, cols] of Object.entries(TABLE_COLUMNS)) {
-        db.prepare(`DELETE FROM ${t}`).run();
-        const ins = db.prepare(`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`);
-        for (const row of tables[t] || []) ins.run(Object.fromEntries(cols.map(c => [c, row[c] === undefined ? null : row[c]])));
+      for (const [table, cols] of Object.entries(TABLE_COLUMNS)) {
+        db.prepare(`DELETE FROM ${table}`).run();
+        const ins = db.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`);
+        for (const row of tables[table] || []) ins.run(Object.fromEntries(cols.map(c => [c, row[c] === undefined ? null : row[c]])));
       }
     })();
   } catch (e) { logErr('restore failed', { err: e.message }); return res.status(500).json({ ok: false, msg: 'Restore thất bại: ' + e.message }); }
@@ -2020,19 +1537,19 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
   res.json({ ok: true, msg: 'Đã restore' });
 });
 
-/* Proxy admin */
 admin.post('/proxy/add', validate(S.proxyAdd), (req, res) => {
   const b = req.body;
   const id = b.id || 'P-' + crypto.randomBytes(6).toString('hex');
   try {
-    q.insertProxy.run({ id, protocol: b.protocol, host: b.host, port: b.port, username: encCred(b.username || null), password: encCred(b.password || null), label: b.label || null, weight: b.weight, enabled: b.enabled ? 1 : 0, requirePlan: b.requirePlan, createdAt: new Date().toISOString() });
+    q.insertProxy.run({ id, protocol: b.protocol, host: b.host, port: b.port, username: b.username || null, password: b.password || null, label: b.label || null, weight: b.weight, enabled: b.enabled ? 1 : 0, requirePlan: b.requirePlan, createdAt: new Date().toISOString() });
   } catch (e) { return res.status(409).json({ ok: false, msg: 'Không thêm được proxy: ' + e.message }); }
   auditLog('PROXY_ADD', { ip: req.ip, id, host: b.host, port: b.port, protocol: b.protocol });
   res.json({ ok: true, msg: 'Đã thêm proxy', id });
 });
 admin.post('/proxy/update', validate(S.proxyUpdate), (req, res) => {
   const b = req.body;
-  if (!q.getProxy.get(b.id)) return res.status(404).json({ ok: false, msg: 'Proxy không tồn tại' });
+  const row = q.getProxy.get(b.id);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Proxy không tồn tại' });
   q.updateProxy.run({ id: b.id, enabled: b.enabled === undefined ? null : (b.enabled ? 1 : 0), weight: b.weight ?? null, requirePlan: b.requirePlan ?? null, label: b.label ?? null });
   auditLog('PROXY_UPDATE', { ip: req.ip, id: b.id });
   res.json({ ok: true, msg: 'Đã cập nhật' });
@@ -2043,26 +1560,30 @@ admin.post('/proxy/delete', validate(S.proxyDelete), (req, res) => {
   res.json({ ok: true, removed: r.changes });
 });
 admin.post('/proxy/list', validate(S.proxyList), (req, res) => {
-  const rows = listProxiesDecrypted();
+  const rows = q.listProxies.all();
   const filtered = req.body.enabled === undefined ? rows : rows.filter(r => !!r.enabled === req.body.enabled);
   res.json({ ok: true, total: filtered.length, proxies: filtered.map(p => ({ id: p.id, protocol: p.protocol, host: p.host, port: p.port, label: p.label, weight: p.weight, enabled: !!p.enabled, requirePlan: p.require_plan, health: p.health, latencyMs: p.latency_ms, successCount: p.success_count, failCount: p.fail_count, lastCheck: p.last_check, hasAuth: !!(p.username), createdAt: p.created_at })) });
 });
 admin.post('/proxy/test', validate(S.proxyTest), async (req, res) => {
-  const p = getProxyDecrypted(req.body.id);
+  const p = q.getProxy.get(req.body.id);
   if (!p) return res.status(404).json({ ok: false, msg: 'Proxy không tồn tại' });
   const result = await checkProxyHealth(p);
   res.json({ ok: result.ok, id: p.id, latencyMs: result.latency || null, err: result.err || null });
 });
 admin.post('/proxy/check-all', async (req, res) => {
-  const all = listProxiesDecrypted();
+  const all = q.listProxies.all();
   const results = [];
-  for (const p of all) { const r = await checkProxyHealth(p); results.push({ id: p.id, ok: r.ok, latencyMs: r.latency || null, err: r.err || null }); }
+  for (const p of all) {
+    const r = await checkProxyHealth(p);
+    results.push({ id: p.id, ok: r.ok, latencyMs: r.latency || null, err: r.err || null });
+  }
   auditLog('PROXY_CHECK_ALL', { ip: req.ip, count: results.length });
   res.json({ ok: true, total: results.length, results });
 });
 admin.post('/proxy/whitelist-set', validate(S.proxyIpWhitelist), (req, res) => {
   const { key, ips } = req.body;
-  if (!q.getKey.get(key)) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
+  const row = q.getKey.get(key);
+  if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
   db.transaction(() => {
     q.clearWhitelist.run(key);
     const now = new Date().toISOString();
@@ -2084,12 +1605,12 @@ admin.post('/proxy/usage', validate(z.object({ key: keySchema, limit: limitSchem
   res.json({ ok: true, total: rows.length, usage: rows });
 });
 
-/* Presets / Ann / AppVersion / KillSwitch / Crash */
 admin.post('/preset/add', validate(S.presetAdd), (req, res) => {
   const b = req.body;
   const id = 'PR-' + crypto.randomBytes(6).toString('hex');
-  try { q.insertPreset.run({ id, name: b.name, description: b.description || null, game: b.game, mods: JSON.stringify(b.mods), requirePlan: b.requirePlan, createdAt: new Date().toISOString() }); }
-  catch (e) { return res.status(400).json({ ok: false, msg: e.message }); }
+  try {
+    q.insertPreset.run({ id, name: b.name, description: b.description || null, game: b.game, mods: JSON.stringify(b.mods), requirePlan: b.requirePlan, createdAt: new Date().toISOString() });
+  } catch (e) { return res.status(400).json({ ok: false, msg: e.message }); }
   res.json({ ok: true, msg: 'Đã tạo preset', id });
 });
 admin.post('/preset/list', (req, res) => {
@@ -2108,15 +1629,18 @@ admin.post('/announcement/add', validate(S.annAdd), (req, res) => {
   auditLog('ANN_ADD', { ip: req.ip, id, level: b.level });
   res.json({ ok: true, msg: 'Đã tạo thông báo', id });
 });
-admin.post('/announcement/list', (req, res) => { res.json({ ok: true, announcements: q.listAnnAll.all() }); });
+admin.post('/announcement/list', (req, res) => {
+  res.json({ ok: true, announcements: q.listAnnAll.all() });
+});
 admin.post('/announcement/delete', validate(S.annDelete), (req, res) => {
   const r = q.deleteAnn.run(req.body.id);
   res.json({ ok: true, removed: r.changes });
 });
 admin.post('/app-version/add', validate(S.appVersionAdd), (req, res) => {
   const b = req.body;
-  try { q.insertAppVersion.run({ platform: b.platform, version: b.version, downloadUrl: b.downloadUrl, notes: b.notes || null, forceUpdate: b.forceUpdate ? 1 : 0, minSupported: b.minSupported, createdAt: Date.now() }); }
-  catch (e) { return res.status(409).json({ ok: false, msg: 'Version đã tồn tại hoặc lỗi: ' + e.message }); }
+  try {
+    q.insertAppVersion.run({ platform: b.platform, version: b.version, downloadUrl: b.downloadUrl, notes: b.notes || null, forceUpdate: b.forceUpdate ? 1 : 0, minSupported: b.minSupported, createdAt: Date.now() });
+  } catch (e) { return res.status(409).json({ ok: false, msg: 'Version đã tồn tại hoặc lỗi: ' + e.message }); }
   auditLog('APP_VERSION_ADD', { ip: req.ip, platform: b.platform, version: b.version });
   res.json({ ok: true, msg: 'Đã thêm version' });
 });
@@ -2130,105 +1654,49 @@ admin.post('/killswitch/off', validate(S.killSwitchOff), (req, res) => {
   auditLog('KILL_OFF', { ip: req.ip, id: req.body.id });
   res.json({ ok: true, msg: `Đã bật lại ${req.body.id}` });
 });
-admin.post('/killswitch/list', (req, res) => { res.json({ ok: true, list: q.listKill.all() }); });
+admin.post('/killswitch/list', (req, res) => {
+  res.json({ ok: true, list: q.listKill.all() });
+});
 admin.post('/crash/list', validate(z.object({ limit: limitSchema(100, 500) })), (req, res) => {
   const rows = q.listCrash.all(req.body.limit);
   res.json({ ok: true, total: rows.length, crashes: rows.map(c => ({ id: c.id, key: c.key, deviceId: c.device_id, appVersion: c.app_version, game: c.game, stack: c.stack, context: c.context ? JSON.parse(c.context) : null, createdAt: c.created_at })) });
 });
 
-/* ==========================================
- * v8.0: ADMIN NÂNG CAO (API BỔ SUNG)
- * ========================================== */
-
-// 1. Quản lý thiết bị
-admin.post('/devices/list', (req, res) => {
-    const rows = db.prepare('SELECT device_id, MAX(device_name) name, MAX(ip) ip, MAX(registered_at) time, MAX(key) key FROM keys WHERE iccid IS NOT NULL GROUP BY device_id ORDER BY time DESC LIMIT 100').all();
-    res.json({ ok: true, devices: rows });
-});
-
-admin.post('/devices/kick', validate(z.object({ key: z.string() })), (req, res) => {
-    const row = q.getKey.get(req.body.key);
-    if (!row) return res.status(404).json({ ok: false, msg: 'Key không tồn tại' });
-    db.prepare('UPDATE keys SET iccid = NULL, meid = NULL, device_name = NULL WHERE key = ?').run(row.key);
-    auditLog('KICK_DEVICE', { ip: req.ip, key: row.key });
-    res.json({ ok: true, msg: 'Đã kick thiết bị' });
-});
-
-// 2. Push Notification
-admin.post('/push', validate(z.object({ title: z.string(), body: z.string() })), (req, res) => {
-    const id = 'A-' + crypto.randomBytes(6).toString('hex');
-    q.insertAnn.run({ id, title: req.body.title, body: req.body.body, level: 'info', target: 'all', startsAt: Date.now(), expiresAt: Date.now() + 86400000, createdAt: Date.now() });
-    res.json({ ok: true, msg: 'Đã gửi thông báo' });
-});
-
-// 3. Blacklist
-db.exec('CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, value TEXT UNIQUE, reason TEXT, created_at INTEGER)');
-
-// 3. Blacklist
-db.exec('CREATE TABLE IF NOT EXISTS blacklist (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, value TEXT UNIQUE, reason TEXT, created_at INTEGER)');
-
-admin.post('/blacklist/add', validate(z.object({ 
-    type: z.enum(['ip','hwid']), 
-    value: z.string(), 
-    reason: z.string().optional() 
-})), (req, res) => {
-    db.prepare('INSERT OR IGNORE INTO blacklist (type, value, reason, created_at) VALUES (?, ?, ?, ?)').run(req.body.type, req.body.value, req.body.reason || 'Admin add', Date.now());
-    res.json({ ok: true, msg: 'Đã thêm Blacklist' });
-});
-
-admin.post('/blacklist/list', (req, res) => {
-    res.json({ ok: true, list: db.prepare('SELECT * FROM blacklist ORDER BY created_at DESC').all() });
-});
-
-admin.post('/blacklist/delete', validate(z.object({ id: z.coerce.number() })), (req, res) => {
-    db.prepare('DELETE FROM blacklist WHERE id = ?').run(req.body.id);
-    res.json({ ok: true });
-});
-
-// 4. Health Check
-admin.post('/health', (req, res) => {
-    try {
-        const mem = process.memoryUsage();
-        res.json({ 
-            ok: true, 
-            uptime: process.uptime(), 
-            ram: Math.round(mem.rss / 1024 / 1024) + ' MB', 
-            dbSize: fs.statSync(DB_PATH).size, 
-            connections: q.liveHeartbeats.all(Date.now() - 120000).length 
-        });
-    } catch (e) {
-        res.status(500).json({ ok: false, msg: e.message });
-    }
-});
 app.use('/api/admin', admin);
+
 /* =====================================================================
- * 18. METRICS + HEALTH
+ * 17. METRICS + HEALTH
  * ===================================================================== */
 app.get('/metrics', (req, res) => {
   const now = new Date().toISOString();
   const lines = [
-    '# HELP license_server_uptime_seconds Server uptime', '# TYPE license_server_uptime_seconds gauge',
+    '# HELP license_server_uptime_seconds Server uptime',
+    '# TYPE license_server_uptime_seconds gauge',
     `license_server_uptime_seconds ${Math.floor((Date.now() - metrics.startAt) / 1000)}`,
-    '# HELP license_server_requests_total Total requests', '# TYPE license_server_requests_total counter',
+    '# HELP license_server_requests_total Total requests',
+    '# TYPE license_server_requests_total counter',
     `license_server_requests_total ${metrics.requests}`,
-    '# HELP license_server_errors_total Total 5xx', '# TYPE license_server_errors_total counter',
+    '# HELP license_server_errors_total Total 5xx responses',
+    '# TYPE license_server_errors_total counter',
     `license_server_errors_total ${metrics.errors}`,
-    '# HELP license_server_slow_requests_total Slow requests', '# TYPE license_server_slow_requests_total counter',
+    '# HELP license_server_slow_requests_total Total slow requests (>1s)',
+    '# TYPE license_server_slow_requests_total counter',
     `license_server_slow_requests_total ${metrics.slow}`,
-    '# HELP license_server_keys_total Total keys', '# TYPE license_server_keys_total gauge',
+    '# HELP license_server_keys_total Total keys',
+    '# TYPE license_server_keys_total gauge',
     `license_server_keys_total ${db.prepare('SELECT COUNT(*) c FROM keys').get().c}`,
-    '# HELP license_server_keys_active Active keys', '# TYPE license_server_keys_active gauge',
+    '# HELP license_server_keys_active Active keys',
+    '# TYPE license_server_keys_active gauge',
     `license_server_keys_active ${db.prepare('SELECT COUNT(*) c FROM keys WHERE expires_at > ?').get(now).c}`,
-    '# HELP license_server_matches_total Total matches', '# TYPE license_server_matches_total counter',
+    '# HELP license_server_matches_total Total matches',
+    '# TYPE license_server_matches_total counter',
     `license_server_matches_total ${db.prepare('SELECT COUNT(*) c FROM matches').get().c}`,
-    '# HELP license_server_proxies_enabled Enabled proxies', '# TYPE license_server_proxies_enabled gauge',
+    '# HELP license_server_proxies_enabled Enabled proxies',
+    '# TYPE license_server_proxies_enabled gauge',
     `license_server_proxies_enabled ${db.prepare('SELECT COUNT(*) c FROM proxies WHERE enabled = 1').get().c}`,
-    '# HELP license_server_injections_total Total injections', '# TYPE license_server_injections_total counter',
-    `license_server_injections_total ${db.prepare('SELECT COUNT(*) c FROM injections').get().c}`,
-    '# HELP license_server_revenue_total Revenue sum', '# TYPE license_server_revenue_total counter',
-    `license_server_revenue_total ${db.prepare('SELECT COALESCE(SUM(amount),0) s FROM revenue').get().s}`,
-    '# HELP license_server_live_mods Live mod heartbeats', '# TYPE license_server_live_mods gauge',
-    `license_server_live_mods ${q.liveHeartbeats.all(Date.now() - 120000).length}`
+    '# HELP license_server_injections_total Total injections',
+    '# TYPE license_server_injections_total counter',
+    `license_server_injections_total ${db.prepare('SELECT COUNT(*) c FROM injections').get().c}`
   ];
   for (const [k, v] of Object.entries(metrics.counters)) lines.push(`license_server_counter{name="${k}"} ${v}`);
   res.set('Content-Type', 'text/plain; version=0.0.4');
@@ -2236,20 +1704,23 @@ app.get('/metrics', (req, res) => {
 });
 
 app.get('/api/status', (req, res) => {
-  res.json({ online: true, version: VERSION, uptime: Math.floor(process.uptime()), serverTime: new Date().toISOString(),
+  res.json({
+    online: true, version: VERSION, uptime: Math.floor(process.uptime()), serverTime: new Date().toISOString(),
     totalKeys: db.prepare('SELECT COUNT(*) c FROM keys').get().c,
     totalMatches: db.prepare('SELECT COUNT(*) c FROM matches').get().c,
     totalProxies: db.prepare('SELECT COUNT(*) c FROM proxies').get().c,
-    totalGames: Object.keys(GAMES).length, totalMods: Object.keys(FEATURES).length,
-    liveMods: q.liveHeartbeats.all(Date.now() - 120000).length });
+    totalGames: Object.keys(GAMES).length,
+    totalMods: Object.keys(FEATURES).length
+  });
 });
+
 app.get('/healthz', (req, res) => {
   try { db.prepare('SELECT 1').get(); res.json({ ok: true, db: 'ok', uptime: process.uptime() }); }
   catch (e) { res.status(503).json({ ok: false, db: 'fail', err: e.message }); }
 });
 
 /* =====================================================================
- * 19. 404 + ERROR
+ * 18. 404 + ERROR
  * ===================================================================== */
 app.use((req, res) => res.status(404).json({ ok: false, msg: 'Không tìm thấy route' }));
 // eslint-disable-next-line no-unused-vars
@@ -2261,7 +1732,7 @@ app.use((err, req, res, next) => {
 });
 
 /* =====================================================================
- * 20. CRON: purge + daily_stats + auto backup
+ * 19. CLEANUP + AUTO BACKUP
  * ===================================================================== */
 const purge = () => {
   const cutoff30d = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -2271,32 +1742,13 @@ const purge = () => {
   const r4 = db.prepare('DELETE FROM proxy_sticky WHERE expires_at < ?').run(Date.now());
   const r5 = q.purgeInject.run(Date.now() - 10 * 60 * 1000);
   const r6 = q.rlPurge.run(Math.floor(Date.now() / 60000) - 10);
-  const r7 = db.prepare('DELETE FROM mod_heartbeat WHERE last_seen < ?').run(Date.now() - 24 * 3600000);
-  const r8 = db.prepare('DELETE FROM sessions WHERE ended_at IS NOT NULL AND ended_at < ?').run(Date.now() - 90 * 86400000);
-  if (r1.changes || r2.changes || r3.changes) logInfo('cleanup', { keys: r1.changes, revoked: r2.changes, usage: r3.changes, hb: r7.changes, sess: r8.changes });
+  if (r1.changes) logInfo('cleanup keys', { count: r1.changes });
+  if (r2.changes) logInfo('cleanup revoked', { count: r2.changes });
+  if (r3.changes) logInfo('cleanup proxy_usage', { count: r3.changes });
+  if (r4.changes) logInfo('cleanup sticky', { count: r4.changes });
+  if (r5.changes) logInfo('cleanup injections', { count: r5.changes });
+  if (r6.changes) logInfo('cleanup rate_limits', { count: r6.changes });
 };
-
-/* Tính daily_stats */
-function computeDailyStats(dateStr) {
-  // dateStr: YYYY-MM-DD
-  const start = new Date(dateStr + 'T00:00:00Z').getTime();
-  const end = start + 86400000;
-  const activeKeys = db.prepare('SELECT COUNT(*) c FROM keys WHERE expires_at > ?').get(new Date().toISOString()).c;
-  const newKeys = db.prepare('SELECT COUNT(*) c FROM keys WHERE created_at >= ? AND created_at < ?').get(new Date(start).toISOString(), new Date(end).toISOString()).c;
-  const expiredKeys = db.prepare('SELECT COUNT(*) c FROM keys WHERE expires_at >= ? AND expires_at < ?').get(new Date(start).toISOString(), new Date(end).toISOString()).c;
-  const renewedKeys = db.prepare('SELECT COUNT(*) c FROM keys WHERE last_renew_at >= ? AND last_renew_at < ?').get(new Date(start).toISOString(), new Date(end).toISOString()).c;
-  const totalMatches = db.prepare('SELECT COUNT(*) c FROM matches WHERE timestamp >= ? AND timestamp < ?').get(start, end).c;
-  const totalCrashes = db.prepare('SELECT COUNT(*) c FROM crash_reports WHERE created_at >= ? AND created_at < ?').get(start, end).c;
-  const totalInjections = db.prepare('SELECT COUNT(*) c FROM injections WHERE created_at >= ? AND created_at < ?').get(start, end).c;
-  const totalRevenue = db.prepare('SELECT COALESCE(SUM(amount),0) s FROM revenue WHERE created_at >= ? AND created_at < ?').get(start, end).s;
-  const proxyStats = db.prepare('SELECT SUM(success_count) s, SUM(fail_count) f, AVG(latency_ms) l FROM proxies').get();
-  const total = (proxyStats.s || 0) + (proxyStats.f || 0);
-  const proxySuccessRate = total > 0 ? (proxyStats.s || 0) / total : null;
-  const avgLatencyMs = proxyStats.l ? Math.round(proxyStats.l) : null;
-  const uniqueDevices = db.prepare('SELECT COUNT(DISTINCT device_id) c FROM matches WHERE timestamp >= ? AND timestamp < ?').get(start, end).c;
-  q.upsertDaily.run({ date: dateStr, activeKeys, newKeys, expiredKeys, renewedKeys, totalMatches, totalCrashes, totalInjections, totalRevenue, proxySuccessRate, avgLatencyMs, uniqueDevices, updatedAt: Date.now() });
-}
-
 function autoBackup() {
   try {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -2309,39 +1761,28 @@ function autoBackup() {
   } catch (e) { logErr('backup error', { err: e.message }); }
 }
 
-/* Chạy cron */
 setInterval(purge, 6 * 60 * 60 * 1000).unref();
 setInterval(autoBackup, 24 * 60 * 60 * 1000).unref();
 setInterval(() => { try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { logErr('wal checkpoint', { err: e.message }); } }, 60 * 60 * 1000).unref();
-setInterval(() => { listProxiesDecrypted().filter(p => p.enabled).forEach(p => checkProxyHealth(p).catch(() => {})); }, 5 * 60 * 1000).unref();
-
-/* Tính daily_stats mỗi 15 phút cho hôm qua + hôm nay */
 setInterval(() => {
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    computeDailyStats(yesterday);
-    computeDailyStats(today);
-  } catch (e) { logErr('daily_stats fail', { err: e.message }); }
-}, 15 * 60 * 1000).unref();
+  const all = q.listProxies.all().filter(p => p.enabled);
+  all.forEach(p => checkProxyHealth(p).catch(() => {}));
+}, 5 * 60 * 1000).unref();
 
 /* =====================================================================
- * 21. START
+ * 20. START
  * ===================================================================== */
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 License Server v${VERSION} (ASTRA GAME MOD EDITION — FULL UPGRADE)`);
+  console.log(`  🚀 License Server v${VERSION} (ASTRA GAME MOD EDITION)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
-  console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length} | Profiles: ${Object.keys(MOD_PROFILES).length}`);
+  console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Proxies: ${n('proxies')} | Injections: ${n('injections')}`);
-  console.log(`  💰 Revenue rows: ${n('revenue')} | Sessions: ${n('sessions')} | Offsets: ${n('game_offsets')}`);
-  console.log(`  🔐 Proxy creds: AES-256-GCM | Proxy max size: ${PROXY_MAX_BYTES} bytes`);
   console.log('==================================================');
   console.log('👉 Đang chờ App kết nối...');
   console.log('🔑 Demo keys: DEMO-VIP-0001 | ASTRA-VIP-8888');
-  try { computeDailyStats(new Date().toISOString().slice(0, 10)); } catch {}
 });
 
 function shutdown(signal) {
