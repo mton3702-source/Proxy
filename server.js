@@ -1,10 +1,13 @@
 'use strict';
 /* =====================================================================
- * License Server v6.0.0 — ASTRA GAME MOD EDITION (FULL COMPAT)
+ * License Server v7.0.0 — ASTRA GAME MOD EDITION (REMOTE DATA)
  * =====================================================================
- * - Fix: Nhận diện đúng package name của game (com.garena.game.kgvn)
- * - Fix: Hỗ trợ Proxy có Username/Password (Webshare)
+ * - Fix: TABLE_COLUMNS, audit rotate, cmpVersion, requireAuth, whitelist
+ * - Add: Remote Game Data packs (per game, per device override, rollout)
+ * - Add: /api/logout, /api/key/info, per-key rate limit, HSTS
  * ===================================================================== */
+
+require('express-async-errors');
 
 const express     = require('express');
 const crypto      = require('crypto');
@@ -25,7 +28,7 @@ const { z }       = require('zod');
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '6.0.0';
+const VERSION  = '7.0.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
@@ -211,6 +214,39 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT NOT NULL, feature_id TEXT NOT NULL, window_start INTEGER NOT NULL,
   count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, feature_id, window_start)
 );
+
+-- ===== REMOTE GAME DATA (v7) =====
+CREATE TABLE IF NOT EXISTS game_data_packs (
+  id TEXT PRIMARY KEY,
+  game TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'stable',
+  payload TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  min_plan TEXT NOT NULL DEFAULT 'FREE',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  rollout_percent INTEGER NOT NULL DEFAULT 100,
+  notes TEXT,
+  created_at INTEGER NOT NULL,
+  UNIQUE(game, channel, version)
+);
+CREATE INDEX IF NOT EXISTS idx_gdp_lookup
+  ON game_data_packs(game, channel, enabled, version DESC);
+
+CREATE TABLE IF NOT EXISTS game_data_overrides (
+  device_id TEXT NOT NULL, game TEXT NOT NULL, pack_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL, PRIMARY KEY (device_id, game)
+);
+
+CREATE TABLE IF NOT EXISTS game_data_clients (
+  device_id TEXT NOT NULL, game TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'stable',
+  current_version INTEGER NOT NULL DEFAULT 0,
+  last_fetch INTEGER NOT NULL,
+  fetch_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (device_id, game, channel)
+);
+CREATE INDEX IF NOT EXISTS idx_gdc_game ON game_data_clients(game, last_fetch DESC);
 `);
 
 if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM keys').get().c === 0) {
@@ -226,9 +262,30 @@ if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM key
   logInfo('Seeded demo keys');
 }
 
+/* =====================================================================
+ * 2.1 TABLE COLUMNS (for backup/restore)
+ * ===================================================================== */
+const TABLE_COLUMNS = {
+  keys:            ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at'],
+  key_history:     ['id','key','action','data','at'],
+  matches:         ['id','device_id','device_name','plan','category','result','kills','deaths','assists','duration','session_id','timestamp','idempotency_key'],
+  replays:         ['id','match_id','device_id','events','timestamp'],
+  configs:         ['device_id','config','updated_at'],
+  features:        ['device_id','feature_id','enabled','config','updated_at'],
+  revoked_tokens:  ['jti','exp'],
+  proxies:         ['id','protocol','host','port','username','password','label','weight','enabled','require_plan','health','last_check','latency_ms','success_count','fail_count','created_at'],
+  proxy_whitelist: ['key','ip','created_at'],
+  presets:         ['id','name','description','game','mods','require_plan','created_at'],
+  announcements:   ['id','title','body','level','target','starts_at','expires_at','created_at'],
+  app_versions:    ['id','platform','version','download_url','notes','force_update','min_supported','created_at'],
+  kill_switch:     ['id','reason','enabled','created_at'],
+  game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at']
+};
+// Các bảng KHÔNG backup (log/telemetry): injections, crash_reports, mod_usage, proxy_usage, proxy_sticky, game_data_clients, rate_limits, game_data_overrides
+
 const q = {
   getKey:       db.prepare('SELECT * FROM keys WHERE key = ?'),
-  findByDevice: db.prepare('SELECT * FROM keys WHERE iccid = ? AND meid = ? AND key != ?'),
+  findByDevice: db.prepare('SELECT * FROM keys WHERE iccid = ? AND meid = ? AND iccid IS NOT NULL AND key != ?'),
   activate:     db.prepare('UPDATE keys SET used = 1, expires_at = ? WHERE key = ? AND used = 0'),
   bind:         db.prepare(`UPDATE keys SET iccid = @iccid, meid = @meid, device_name = @deviceName, hwid = @hwid, registered_at = @at WHERE key = @key`),
   rename:       db.prepare('UPDATE keys SET device_name = ? WHERE key = ?'),
@@ -302,7 +359,30 @@ const q = {
   rlGet:        db.prepare('SELECT count FROM rate_limits WHERE key = ? AND feature_id = ? AND window_start = ?'),
   rlUpsert:     db.prepare(`INSERT INTO rate_limits (key, feature_id, window_start, count) VALUES (?, ?, ?, 1)
                             ON CONFLICT(key, feature_id, window_start) DO UPDATE SET count = count + 1`),
-  rlPurge:      db.prepare('DELETE FROM rate_limits WHERE window_start < ?')
+  rlPurge:      db.prepare('DELETE FROM rate_limits WHERE window_start < ?'),
+
+  gdpInsert:    db.prepare(`INSERT INTO game_data_packs
+    (id, game, version, channel, payload, signature, min_plan, enabled, rollout_percent, notes, created_at)
+    VALUES (@id, @game, @version, @channel, @payload, @signature, @minPlan, @enabled, @rollout, @notes, @createdAt)`),
+  gdpGet:       db.prepare('SELECT * FROM game_data_packs WHERE id = ?'),
+  gdpList:      db.prepare('SELECT * FROM game_data_packs WHERE game = ? ORDER BY version DESC LIMIT ?'),
+  gdpDelete:    db.prepare('DELETE FROM game_data_packs WHERE id = ?'),
+  gdpToggle:    db.prepare('UPDATE game_data_packs SET enabled = ? WHERE id = ?'),
+
+  gdoUpsert:    db.prepare(`INSERT INTO game_data_overrides (device_id, game, pack_id, created_at)
+    VALUES (?, ?, ?, ?) ON CONFLICT(device_id, game)
+    DO UPDATE SET pack_id = excluded.pack_id, created_at = excluded.created_at`),
+  gdoGet:       db.prepare('SELECT * FROM game_data_overrides WHERE device_id = ? AND game = ?'),
+  gdoDelete:    db.prepare('DELETE FROM game_data_overrides WHERE device_id = ? AND game = ?'),
+  gdoList:      db.prepare('SELECT * FROM game_data_overrides WHERE game = ? LIMIT ?'),
+
+  gdcUpsert:    db.prepare(`INSERT INTO game_data_clients
+    (device_id, game, channel, current_version, last_fetch, fetch_count)
+    VALUES (@deviceId, @game, @channel, @version, @now, 1)
+    ON CONFLICT(device_id, game, channel) DO UPDATE SET
+      current_version = excluded.current_version,
+      last_fetch = excluded.last_fetch,
+      fetch_count = fetch_count + 1`)
 };
 
 function addHistory(key, action, data) {
@@ -328,12 +408,15 @@ class JtiCache {
 const jtiCache = new JtiCache();
 
 /* =====================================================================
- * 4. AUDIT STREAM
+ * 4. AUDIT STREAM (fixed rotate)
  * ===================================================================== */
 const AUDIT_MAX_SIZE  = 10 * 1024 * 1024;
 const AUDIT_MAX_FILES = 5;
 let auditStream = fs.createWriteStream(AUDIT_FILE, { flags: 'a' });
 auditStream.on('error', e => logErr('audit stream error', { err: e.message }));
+let auditBytes = 0;
+try { auditBytes = fs.existsSync(AUDIT_FILE) ? fs.statSync(AUDIT_FILE).size : 0; } catch {}
+
 function rotateAuditIfNeeded() {
   try {
     if (!fs.existsSync(AUDIT_FILE) || fs.statSync(AUDIT_FILE).size < AUDIT_MAX_SIZE) return;
@@ -344,41 +427,44 @@ function rotateAuditIfNeeded() {
     }
     fs.renameSync(AUDIT_FILE, `${AUDIT_FILE}.1`);
     auditStream = fs.createWriteStream(AUDIT_FILE, { flags: 'a' });
+    auditBytes = 0;
+    logInfo('audit rotated');
   } catch (e) { logErr('audit rotate', { err: e.message }); }
 }
 function auditLog(action, data) {
-  auditStream.write(JSON.stringify({ t: new Date().toISOString(), action, ...data }) + '\n');
-  if (auditStream.bytesWritten > AUDIT_MAX_SIZE) rotateAuditIfNeeded();
+  try {
+    const line = JSON.stringify({ t: new Date().toISOString(), action, ...data }) + '\n';
+    auditStream.write(line);
+    auditBytes += Buffer.byteLength(line);
+    if (auditBytes > AUDIT_MAX_SIZE) rotateAuditIfNeeded();
+  } catch (e) { logErr('audit write', { err: e.message }); }
 }
-
 /* =====================================================================
  * 5. UTIL + GAME MOD CATALOG
  * ===================================================================== */
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
 
-// SỬA LỖI TẠI ĐÂY: Thêm mã package name của App để Server nhận diện đúng
 const GAMES = {
-  freefire:               { name: 'Free Fire',            version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
-  'com.garena.game.kgvn': { name: 'Free Fire VN (Garena)', version: '1.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
-  'com.dts.freefireth':   { name: 'Free Fire MAX',        version: '2.100.0', minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
-  pubgm:                  { name: 'PUBG Mobile',          version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
-  'com.tencent.ig':       { name: 'PUBG Mobile (Tencent)',version: '3.2.0',   minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
-  codm:                   { name: 'COD Mobile',           version: '1.0.45',  minAppVersion: '1.0.0', enabled: true },
-  mlbb:                   { name: 'Mobile Legends',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
-  'com.mobile.legends':   { name: 'MLBB (Moonton)',       version: '1.8.50',  minAppVersion: '1.0.0', enabled: true }, // Thêm dòng này
-  lolm:                   { name: 'LoL: Wild Rift',       version: '5.0.0',   minAppVersion: '1.0.0', enabled: true }
+  freefire:               { name: 'Free Fire',             version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
+  'com.garena.game.kgvn': { name: 'Free Fire VN (Garena)', version: '1.100.0', minAppVersion: '1.0.0', enabled: true },
+  'com.dts.freefireth':   { name: 'Free Fire MAX',         version: '2.100.0', minAppVersion: '1.0.0', enabled: true },
+  pubgm:                  { name: 'PUBG Mobile',           version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
+  'com.tencent.ig':       { name: 'PUBG Mobile (Tencent)', version: '3.2.0',   minAppVersion: '1.0.0', enabled: true },
+  codm:                   { name: 'COD Mobile',            version: '1.0.45',  minAppVersion: '1.0.0', enabled: true },
+  mlbb:                   { name: 'Mobile Legends',        version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
+  'com.mobile.legends':   { name: 'MLBB (Moonton)',        version: '1.8.50',  minAppVersion: '1.0.0', enabled: true },
+  lolm:                   { name: 'LoL: Wild Rift',        version: '5.0.0',   minAppVersion: '1.0.0', enabled: true }
 };
 
 const FEATURES = {
-  basic:      { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [] },
-  analytics:  { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [] },
-  export:     { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [] },
-  priority:   { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [] },
-  advanced:   { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [] },
-  proxy_http:   { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
-  proxy_socks:  { plan: 'VIP', description: 'SOCKS5 relay',            category: 'proxy', games: [] },
-  proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool',    category: 'proxy', games: [] },
-  // Cập nhật danh sách games cho từng Mod để bao gồm cả mã App gửi lên
+  basic:        { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [] },
+  analytics:    { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [] },
+  export:       { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [] },
+  priority:     { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [] },
+  advanced:     { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [] },
+  proxy_http:   { plan: 'PRO',  description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
+  proxy_socks:  { plan: 'VIP',  description: 'SOCKS5 relay',            category: 'proxy', games: [] },
+  proxy_rotate: { plan: 'VIP',  description: 'Rotate upstream pool',    category: 'proxy', games: [] },
   speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
   wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
   aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
@@ -416,6 +502,7 @@ function lookupKey(key) {
 }
 const maskId = s => s && s.length > 8 ? s.slice(0, 4) + '****' + s.slice(-4) : '****';
 const remainChanges = row => row.hard_lock ? 0 : Math.max(0, row.max_changes - row.change_count);
+
 function issueTokens(row) {
   const deviceId = makeDeviceId(row.iccid, row.meid) || 'UNBOUND_DEVICE';
   const jti = crypto.randomBytes(16).toString('hex');
@@ -435,9 +522,95 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 const canUse = (plan, featureId) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[FEATURES[featureId]?.plan] ?? 0);
+const canUsePlan = (plan, requiredPlan) => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[requiredPlan] ?? 0);
+
+function cmpVersion(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
 
 const metrics = { requests: 0, errors: 0, startAt: Date.now(), counters: {}, slow: 0 };
 function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1; }
+
+/* =====================================================================
+ * 5.1 MOD CONFIG VALIDATOR
+ * ===================================================================== */
+function validateModConfig(modId, cfg) {
+  const schema = FEATURES[modId]?.configSchema;
+  if (!schema) return { ok: true, data: cfg || {} };
+  const out = {};
+  for (const [k, rule] of Object.entries(schema)) {
+    const v = cfg?.[k];
+    if (v === undefined) { out[k] = rule.default; continue; }
+    if (rule.type === 'number') {
+      const n = Number(v);
+      if (isNaN(n)) return { ok: false, msg: `${k} phải là số` };
+      if (rule.min !== undefined && n < rule.min) return { ok: false, msg: `${k} >= ${rule.min}` };
+      if (rule.max !== undefined && n > rule.max) return { ok: false, msg: `${k} <= ${rule.max}` };
+      out[k] = n;
+    } else if (rule.type === 'boolean') {
+      out[k] = !!v;
+    } else if (rule.type === 'string') {
+      if (typeof v !== 'string') return { ok: false, msg: `${k} phải là string` };
+      if (rule.enum && !rule.enum.includes(v)) return { ok: false, msg: `${k} ∈ ${rule.enum.join('|')}` };
+      out[k] = v;
+    }
+  }
+  return { ok: true, data: out };
+}
+const MOD_RL_WINDOW_MS = 60 * 1000;
+const MOD_RL_MAX = 120;
+function checkModRateLimit(key, featureId) {
+  const w = Math.floor(Date.now() / MOD_RL_WINDOW_MS);
+  const r = q.rlGet.get(key, featureId, w);
+  if (r && r.count >= MOD_RL_MAX) return false;
+  q.rlUpsert.run(key, featureId, w);
+  return true;
+}
+function isFeatureKilled(featureId) { return !!q.isKilled.get(featureId); }
+function signInjection(sid, deviceId, game, expiresAt) {
+  return crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(`${sid}|${deviceId}|${game}|${expiresAt}`).digest('hex');
+}
+
+/* =====================================================================
+ * 5.2 REMOTE GAME DATA HELPERS (v7)
+ * ===================================================================== */
+function signDataPack(packId, game, version, payloadStr) {
+  return crypto.createHmac('sha256', process.env.TOKEN_SECRET)
+    .update(`${packId}|${game}|${version}|${payloadStr}`).digest('hex');
+}
+function verifyDataPack(row) {
+  const expect = Buffer.from(signDataPack(row.id, row.game, row.version, row.payload), 'hex');
+  const got = Buffer.from(row.signature, 'hex');
+  if (expect.length !== got.length) return false;
+  return crypto.timingSafeEqual(expect, got);
+}
+function inRollout(deviceId, packId, pct) {
+  if (pct >= 100) return true;
+  if (pct <= 0) return false;
+  const h = crypto.createHash('sha256').update(deviceId + '|' + packId).digest();
+  return (h.readUInt32BE(0) % 100) < pct;
+}
+function pickDataPack(deviceId, game, channel, currentVersion, plan) {
+  const ov = q.gdoGet.get(deviceId, game);
+  if (ov) {
+    const p = q.gdpGet.get(ov.pack_id);
+    if (p && p.enabled && canUsePlan(plan, p.min_plan)) return p;
+  }
+  const candidates = db.prepare(`SELECT * FROM game_data_packs
+    WHERE game = ? AND channel = ? AND enabled = 1 AND version > ?
+    ORDER BY version DESC LIMIT 10`).all(game, channel, currentVersion || 0);
+  for (const p of candidates) {
+    if (!canUsePlan(plan, p.min_plan)) continue;
+    if (!inRollout(deviceId, p.id, p.rollout_percent)) continue;
+    return p;
+  }
+  return null;
+}
 
 /* =====================================================================
  * 6. SCHEMA
@@ -456,6 +629,7 @@ const S = {
   session: z.object({ key: keySchema, iccid: iccidSchema.optional(), meid: meidSchema.optional() }),
   refresh: z.object({ refreshToken: z.string().min(20) }),
   revoke:  z.object({ token: z.string().min(20) }),
+  logout:  z.object({ refreshToken: z.string().min(20) }),
   change:  z.object({ key: keySchema, iccid: iccidSchema, meid: meidSchema, deviceName: nameSchema.optional(), reason: z.string().max(200).optional() }),
   unbind:  z.object({ key: keySchema, resetHardLock: z.boolean().optional() }),
   setHardLock: z.object({ key: keySchema, hardLock: z.boolean() }),
@@ -502,7 +676,31 @@ const S = {
   killSwitchOff: z.object({ id: z.string().min(1).max(64) }),
 
   modConfigSet: z.object({ key: keySchema, game: z.string().max(32).optional(), modId: z.string().min(1).max(32), config: z.record(z.any()) }),
-  modEnableBulk: z.object({ key: keySchema, game: z.string().max(32).optional(), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() })).min(1).max(50) })
+  modEnableBulk: z.object({ key: keySchema, game: z.string().max(32).optional(), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() })).min(1).max(50) }),
+
+  // ===== Remote Game Data =====
+  gdpAdd: z.object({
+    game: z.string().min(1).max(32),
+    channel: z.enum(['stable','beta','dev']).default('stable'),
+    version: z.coerce.number().int().min(1).max(999999).optional(),
+    payload: z.record(z.any()),
+    minPlan: planSchema.default('FREE'),
+    enabled: z.boolean().default(true),
+    rolloutPercent: z.coerce.number().int().min(0).max(100).default(100),
+    notes: z.string().max(500).optional()
+  }),
+  gdpList: z.object({ game: z.string().min(1).max(32), limit: limitSchema(50, 500) }),
+  gdpDelete: z.object({ id: z.string().min(1).max(64) }),
+  gdpToggle: z.object({ id: z.string().min(1).max(64), enabled: z.boolean() }),
+  gdpOverride: z.object({ deviceId: z.string().min(10).max(32), game: z.string().min(1).max(32), packId: z.string().min(1).max(64) }),
+  gdpOverrideClear: z.object({ deviceId: z.string().min(10).max(32), game: z.string().min(1).max(32) }),
+  gdpFetch: z.object({
+    key: keySchema,
+    game: z.string().min(1).max(32),
+    channel: z.enum(['stable','beta','dev']).default('stable'),
+    currentVersion: z.coerce.number().int().min(0).default(0),
+    deviceId: z.string().max(64).optional()
+  })
 };
 
 function validate(schema) {
@@ -518,51 +716,11 @@ function validate(schema) {
 }
 
 /* =====================================================================
- * 6.1 MOD CONFIG VALIDATOR + HELPERS
- * ===================================================================== */
-function validateModConfig(modId, cfg) {
-  const schema = FEATURES[modId]?.configSchema;
-  if (!schema) return { ok: true, data: cfg || {} };
-  const out = {};
-  for (const [k, rule] of Object.entries(schema)) {
-    const v = cfg?.[k];
-    if (v === undefined) { out[k] = rule.default; continue; }
-    if (rule.type === 'number') {
-      const n = Number(v);
-      if (isNaN(n)) return { ok: false, msg: `${k} phải là số` };
-      if (rule.min !== undefined && n < rule.min) return { ok: false, msg: `${k} >= ${rule.min}` };
-      if (rule.max !== undefined && n > rule.max) return { ok: false, msg: `${k} <= ${rule.max}` };
-      out[k] = n;
-    } else if (rule.type === 'boolean') {
-      out[k] = !!v;
-    } else if (rule.type === 'string') {
-      if (typeof v !== 'string') return { ok: false, msg: `${k} phải là string` };
-      if (rule.enum && !rule.enum.includes(v)) return { ok: false, msg: `${k} ∈ ${rule.enum.join('|')}` };
-      out[k] = v;
-    }
-  }
-  return { ok: true, data: out };
-}
-const MOD_RL_WINDOW_MS = 60 * 1000;
-const MOD_RL_MAX = 120;
-function checkModRateLimit(key, featureId) {
-  const w = Math.floor(Date.now() / MOD_RL_WINDOW_MS);
-  const r = q.rlGet.get(key, featureId, w);
-  if (r && r.count >= MOD_RL_MAX) return false;
-  q.rlUpsert.run(key, featureId, w);
-  return true;
-}
-function isFeatureKilled(featureId) { return !!q.isKilled.get(featureId); }
-function signInjection(sid, deviceId, game, expiresAt) {
-  return crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(`${sid}|${deviceId}|${game}|${expiresAt}`).digest('hex');
-}
-
-/* =====================================================================
  * 7. PROXY MODULE
  * ===================================================================== */
 let rrCounter = 0;
 function pickProxy(plan, key, rotation) {
-  const all = q.listEnabled.all().filter(p => (PLAN_RANK[plan] ?? 0) >= (PLAN_RANK[p.require_plan] ?? 0));
+  const all = q.listEnabled.all().filter(p => canUsePlan(plan, p.require_plan));
   if (!all.length) return null;
   if (rotation === 'sticky' && key) {
     const s = q.getSticky.get(key);
@@ -694,8 +852,16 @@ async function proxyFetch(proxy, opts) {
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
-app.use(helmet({ contentSecurityPolicy: false }));
+
+app.use(helmet({
+  contentSecurityPolicy: false,
+  hsts: NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(compression());
+
+// Header version
+app.use((req, res, next) => { res.set('X-Server-Version', VERSION); next(); });
 
 app.use(express.static(__dirname));
 
@@ -722,6 +888,23 @@ const keyLimiter   = limiter(60 * 1000, 100, 'Quá nhiều lần thử');
 const adminLimiter = limiter(60 * 1000, 60, 'Quá nhiều request admin');
 const proxyLimiter = limiter(60 * 1000, 60, 'Quá nhiều request proxy');
 
+// Per-key rate limit (ngoài IP)
+const keyRateMap = new Map();
+function keyRate(key, windowMs = 60000, max = 120) {
+  const now = Date.now();
+  const w = Math.floor(now / windowMs);
+  const k = `${key}:${w}`;
+  const c = (keyRateMap.get(k) || 0) + 1;
+  keyRateMap.set(k, c);
+  if (keyRateMap.size > 20000) {
+    for (const kk of keyRateMap.keys()) {
+      const ww = Number(kk.split(':').pop());
+      if (Number.isFinite(ww) && ww < w) keyRateMap.delete(kk);
+    }
+  }
+  return c <= max;
+}
+
 function requireAdmin(req, res, next) {
   const h = req.headers['authorization'] || '';
   const provided = h.startsWith('Bearer ') ? h.slice(7) : req.headers['x-admin-secret'];
@@ -743,16 +926,20 @@ function requireAuth(req, res, next) {
   if (!row) return res.status(status).json({ ok: false, msg });
   if (row.iccid && row.meid) {
     const deviceId = makeDeviceId(row.iccid, row.meid);
-    if (payload.d !== 'UNBOUND_DEVICE' && deviceId !== payload.d) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
+    // FIX: token PHẢI khớp device hiện tại (kể cả token cũ 'UNBOUND_DEVICE' cũng bị từ chối)
+    if (payload.d !== deviceId) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
     req.deviceId = deviceId;
-  } else req.deviceId = payload.d || 'UNBOUND_DEVICE';
+  } else {
+    req.deviceId = 'UNBOUND_DEVICE';
+  }
   req.license = row;
   req.tokenPayload = payload;
   next();
 }
 
+function resolveDeviceId(row) { return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key); }
 /* =====================================================================
- * 9. AUTH / KEY (COMPAT)
+ * 9. AUTH / KEY
  * ===================================================================== */
 function handleKeyAuth(req, res) {
   const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
@@ -841,6 +1028,35 @@ app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
     auditLog('REVOKE', { ip: req.ip, key: req.license.key, jti: p.jti });
     res.json({ ok: true, msg: 'Đã thu hồi token' });
   } catch { return res.status(400).json({ ok: false, msg: 'Token không hợp lệ' }); }
+});
+
+// NEW v7: logout — revoke cả access + refresh
+app.post('/api/logout', requireAuth, validate(S.logout), (req, res) => {
+  try {
+    const p = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
+    if (p.k !== req.license.key) return res.status(403).json({ ok: false, msg: 'Không phải token của bạn' });
+    jtiCache.revoke(p.jti, p.exp);
+    jtiCache.revoke(req.tokenPayload.jti, req.tokenPayload.exp);
+    auditLog('LOGOUT', { ip: req.ip, key: req.license.key });
+    res.json({ ok: true, msg: 'Đã đăng xuất' });
+  } catch { res.status(400).json({ ok: false, msg: 'Refresh token không hợp lệ' }); }
+});
+
+// NEW v7: key info nhanh (không token)
+app.post('/api/key/info', keyLimiter, validate(S.key), (req, res) => {
+  const { row, status, msg } = lookupKey(req.body.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  res.json({
+    ok: true,
+    plan: row.plan,
+    used: !!row.used,
+    bound: !!(row.iccid && row.meid),
+    hardLock: !!row.hard_lock,
+    expiresAt: row.expires_at,
+    remainDays: row.expires_at ? Math.max(0, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 86400000)) : null,
+    remainChanges: remainChanges(row),
+    deviceName: row.device_name
+  });
 });
 
 app.get('/api/device-info', requireAuth, (req, res) => {
@@ -1024,7 +1240,6 @@ app.get('/api/config/load', requireAuth, (req, res) => {
   if (!row) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
   res.json({ ok: true, config: JSON.parse(row.config), updatedAt: row.updated_at });
 });
-
 /* =====================================================================
  * 14. COMPAT ROUTES (key-in-body)
  * ===================================================================== */
@@ -1034,8 +1249,6 @@ const compatKeySchema = z.object({
   timestamp: z.number().optional(), hwid: z.string().max(128).optional(),
   iccid: iccidSchema.optional(), meid: meidSchema.optional(), deviceName: nameSchema.optional()
 }).passthrough();
-
-function resolveDeviceId(row) { return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key); }
 
 app.post('/api/mod/toggle', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
@@ -1093,7 +1306,7 @@ app.post('/api/inject', proxyLimiter, validate(S.injectV2), (req, res) => {
   const g = GAMES[game];
   if (!g) return res.status(400).json({ ok: false, msg: 'Game không hỗ trợ: ' + game });
   if (!g.enabled) return res.status(403).json({ ok: false, msg: 'Game tạm đóng' });
-  if (appVersion && g.minAppVersion && appVersion < g.minAppVersion)
+  if (appVersion && g.minAppVersion && cmpVersion(appVersion, g.minAppVersion) < 0)
     return res.status(426).json({ ok: false, msg: `Cần app >= ${g.minAppVersion}`, minAppVersion: g.minAppVersion });
 
   const deviceIdResolved = resolveDeviceId(row);
@@ -1201,7 +1414,7 @@ app.post('/api/preset/apply', keyLimiter, validate(S.presetApply), (req, res) =>
   if (!row) return res.status(status).json({ ok: false, msg });
   const preset = q.getPreset.get(presetId);
   if (!preset) return res.status(404).json({ ok: false, msg: 'Preset không tồn tại' });
-  if ((PLAN_RANK[row.plan] ?? 0) < (PLAN_RANK[preset.require_plan] ?? 0))
+  if (!canUsePlan(row.plan, preset.require_plan))
     return res.status(403).json({ ok: false, msg: `Preset cần gói ${preset.require_plan}` });
   const mods = JSON.parse(preset.mods);
   const deviceId = resolveDeviceId(row);
@@ -1242,16 +1455,8 @@ app.post('/api/app/check', validate(S.appCheck), (req, res) => {
   const { platform, currentVersion } = req.body;
   const latest = q.getLatestVersion.get(platform);
   if (!latest) return res.json({ ok: true, updateRequired: false });
-  const cmp = (a, b) => {
-    const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const d = (pa[i] || 0) - (pb[i] || 0);
-      if (d) return d;
-    }
-    return 0;
-  };
-  const outdated = cmp(currentVersion, latest.version) < 0;
-  const tooOld = cmp(currentVersion, latest.min_supported) < 0;
+  const outdated = cmpVersion(currentVersion, latest.version) < 0;
+  const tooOld = cmpVersion(currentVersion, latest.min_supported) < 0;
   res.json({
     ok: true,
     latest: { version: latest.version, downloadUrl: latest.download_url, notes: latest.notes },
@@ -1328,22 +1533,129 @@ app.post('/api/refresh-key', keyLimiter, (req, res) => {
 });
 
 /* =====================================================================
+ * 14.5 REMOTE GAME DATA — CLIENT ROUTES (v7)
+ * ===================================================================== */
+app.post('/api/game/data/fetch', keyLimiter, validate(S.gdpFetch), (req, res) => {
+  const { key, game, channel, currentVersion } = req.body;
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+
+  const g = GAMES[game];
+  if (!g) return res.status(400).json({ ok: false, msg: 'Game không hỗ trợ: ' + game });
+  if (!g.enabled) return res.status(403).json({ ok: false, msg: 'Game tạm đóng' });
+
+  const deviceId = req.body.deviceId || resolveDeviceId(row);
+
+  const latestForGame = db.prepare(`SELECT MAX(version) v FROM game_data_packs
+    WHERE game = ? AND channel = ? AND enabled = 1`).get(game, channel);
+  const latestVersion = latestForGame?.v || 0;
+
+  if (latestVersion > 0 && currentVersion >= latestVersion) {
+    return res.status(304).end();
+  }
+
+  const pack = pickDataPack(deviceId, game, channel, currentVersion, row.plan);
+  if (!pack) {
+    return res.json({
+      ok: true, update: false, currentVersion, latestVersion,
+      msg: 'Không có bản cập nhật phù hợp'
+    });
+  }
+
+  if (!verifyDataPack(pack)) {
+    logErr('data pack signature invalid', { id: pack.id });
+    return res.status(500).json({ ok: false, msg: 'Data pack bị hỏng, liên hệ admin' });
+  }
+
+  q.gdcUpsert.run({ deviceId, game, channel, version: pack.version, now: Date.now() });
+  bump('game_data_fetch');
+  auditLog('GAME_DATA_FETCH', { ip: req.ip, key: row.key, game, channel, from: currentVersion, to: pack.version, packId: pack.id });
+
+  res.set('ETag', `"${pack.id}-${pack.version}"`);
+  res.set('Cache-Control', 'private, max-age=300');
+
+  res.json({
+    ok: true, update: true,
+    pack: {
+      id: pack.id, game: pack.game, version: pack.version, channel: pack.channel,
+      minPlan: pack.min_plan, notes: pack.notes || null,
+      payload: JSON.parse(pack.payload), signature: pack.signature, issuedAt: pack.created_at
+    }
+  });
+});
+
+app.post('/api/game/data/versions', keyLimiter, validate(z.object({
+  key: keySchema,
+  game: z.string().min(1).max(32),
+  channel: z.enum(['stable','beta','dev']).default('stable'),
+  limit: limitSchema(20, 100)
+})), (req, res) => {
+  const { row, status, msg } = lookupKey(req.body.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+
+  const rows = db.prepare(`SELECT id, version, channel, min_plan, enabled, rollout_percent, notes, created_at
+    FROM game_data_packs WHERE game = ? AND channel = ? ORDER BY version DESC LIMIT ?`)
+    .all(req.body.game, req.body.channel, req.body.limit);
+
+  res.json({
+    ok: true, game: req.body.game, channel: req.body.channel,
+    versions: rows.map(r => ({
+      id: r.id, version: r.version, minPlan: r.min_plan,
+      enabled: !!r.enabled, rolloutPercent: r.rollout_percent,
+      notes: r.notes, createdAt: r.created_at,
+      available: canUsePlan(row.plan, r.min_plan)
+    }))
+  });
+});
+
+app.post('/api/game/data/ack', keyLimiter, validate(z.object({
+  key: keySchema,
+  game: z.string().min(1).max(32),
+  packId: z.string().max(64),
+  success: z.boolean(),
+  error: z.string().max(500).optional()
+})), (req, res) => {
+  const { row, status, msg } = lookupKey(req.body.key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+  auditLog('GAME_DATA_ACK', {
+    ip: req.ip, key: row.key, game: req.body.game,
+    packId: req.body.packId, success: req.body.success, error: req.body.error
+  });
+  bump(req.body.success ? 'game_data_ack_ok' : 'game_data_ack_fail');
+  res.json({ ok: true });
+});
+
+/* =====================================================================
  * 15. PROXY ROUTES
  * ===================================================================== */
+function ipToInt(s) { return s.split('.').reduce((a, o) => (a << 8) + Number(o), 0) >>> 0; }
+function ipMatch(ip, allowed) {
+  if (ip === allowed) return true;
+  if (allowed.includes('/')) {
+    const [net, bits] = allowed.split('/');
+    const b = Number(bits);
+    if (!Number.isFinite(b) || b < 0 || b > 32) return false;
+    const mask = b === 0 ? 0 : (~(2 ** (32 - b) - 1)) >>> 0;
+    try { return (ipToInt(ip) & mask) === (ipToInt(net) & mask); } catch { return false; }
+  }
+  return false;
+}
 function checkProxyWhitelist(row, req) {
   const list = q.whitelistByKey.all(row.key).map(r => r.ip);
   if (!list.length) return true;
   const ip = req.ip || '';
-  return list.some(allowed => ip === allowed || ip.endsWith(allowed));
+  return list.some(allowed => ipMatch(ip, allowed));
 }
+
 app.post('/api/proxy/request', proxyLimiter, validate(S.proxyRequest), async (req, res) => {
   const { key, url, method, headers, body, timeoutMs, rotation } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
   if (!canUse(row.plan, 'proxy_http')) return res.status(403).json({ ok: false, msg: `Gói ${row.plan} không dùng proxy` });
-  if (rotation === 'auto' && !canUse(row.plan, 'proxy_rotate')) rotation = 'sticky';
+  let rot = rotation;
+  if (rot === 'auto' && !canUse(row.plan, 'proxy_rotate')) rot = 'sticky';
   if (!checkProxyWhitelist(row, req)) return res.status(403).json({ ok: false, msg: 'IP không được phép dùng proxy' });
-  const proxy = pickProxy(row.plan, row.key, rotation);
+  const proxy = pickProxy(row.plan, row.key, rot);
   if (!proxy) return res.status(503).json({ ok: false, msg: 'Không có proxy khả dụng cho gói của bạn' });
   const start = Date.now();
   try {
@@ -1366,7 +1678,7 @@ app.post('/api/proxy/list-available', keyLimiter, (req, res) => {
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
   const { row, status, msg } = lookupKey(p.data.key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  const all = q.listEnabled.all().filter(x => (PLAN_RANK[row.plan] ?? 0) >= (PLAN_RANK[x.require_plan] ?? 0));
+  const all = q.listEnabled.all().filter(x => canUsePlan(row.plan, x.require_plan));
   res.json({ ok: true, plan: row.plan, total: all.length, proxies: all.map(x => ({ id: x.id, protocol: x.protocol, host: x.host, port: x.port, label: x.label, health: x.health, latencyMs: x.latency_ms, successCount: x.success_count, failCount: x.fail_count })) });
 });
 app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
@@ -1382,7 +1694,6 @@ app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
     res.json({ ok: true, proxyId: proxy.id, ip: r.body.toString('utf8') });
   } catch (e) { res.status(502).json({ ok: false, msg: e.message }); }
 });
-
 /* =====================================================================
  * 16. ADMIN
  * ===================================================================== */
@@ -1498,19 +1809,17 @@ admin.post('/stats', (req, res) => {
     totalCrashes: one('SELECT COUNT(*) c FROM crash_reports'),
     activeKills: one('SELECT COUNT(*) c FROM kill_switch WHERE enabled = 1'),
     totalPresets: one('SELECT COUNT(*) c FROM presets'),
+    totalDataPacks: one('SELECT COUNT(*) c FROM game_data_packs'),
+    dataClients: one('SELECT COUNT(*) c FROM game_data_clients'),
     topCategories, topMods,
     requests: metrics.requests, errors: metrics.errors, slow: metrics.slow,
     counters: metrics.counters
   });
 });
+
 admin.post('/backup', (req, res) => {
   const tables = {};
   Object.keys(TABLE_COLUMNS).forEach(t => { tables[t] = db.prepare(`SELECT * FROM ${t}`).all(); });
-  tables.proxies = db.prepare('SELECT * FROM proxies').all();
-  tables.proxy_whitelist = db.prepare('SELECT * FROM proxy_whitelist').all();
-  tables.presets = db.prepare('SELECT * FROM presets').all();
-  tables.announcements = db.prepare('SELECT * FROM announcements').all();
-  tables.app_versions = db.prepare('SELECT * FROM app_versions').all();
   auditLog('BACKUP', { ip: req.ip });
   res.json({ ok: true, backup: { version: VERSION, timestamp: new Date().toISOString(), tables } });
 });
@@ -1537,6 +1846,7 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
   res.json({ ok: true, msg: 'Đã restore' });
 });
 
+/* ----- PROXY ADMIN ----- */
 admin.post('/proxy/add', validate(S.proxyAdd), (req, res) => {
   const b = req.body;
   const id = b.id || 'P-' + crypto.randomBytes(6).toString('hex');
@@ -1605,12 +1915,18 @@ admin.post('/proxy/usage', validate(z.object({ key: keySchema, limit: limitSchem
   res.json({ ok: true, total: rows.length, usage: rows });
 });
 
+/* ----- PRESET ADMIN (validated) ----- */
 admin.post('/preset/add', validate(S.presetAdd), (req, res) => {
   const b = req.body;
+  if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại: ' + b.game });
+  for (const m of b.mods) {
+    if (!FEATURES[m.id]) return res.status(400).json({ ok: false, msg: `Mod không tồn tại: ${m.id}` });
+  }
   const id = 'PR-' + crypto.randomBytes(6).toString('hex');
   try {
     q.insertPreset.run({ id, name: b.name, description: b.description || null, game: b.game, mods: JSON.stringify(b.mods), requirePlan: b.requirePlan, createdAt: new Date().toISOString() });
   } catch (e) { return res.status(400).json({ ok: false, msg: e.message }); }
+  auditLog('PRESET_ADD', { ip: req.ip, id, game: b.game });
   res.json({ ok: true, msg: 'Đã tạo preset', id });
 });
 admin.post('/preset/list', (req, res) => {
@@ -1621,6 +1937,8 @@ admin.post('/preset/delete', validate(S.presetDelete), (req, res) => {
   const r = q.deletePreset.run(req.body.id);
   res.json({ ok: true, removed: r.changes });
 });
+
+/* ----- ANNOUNCEMENT ADMIN ----- */
 admin.post('/announcement/add', validate(S.annAdd), (req, res) => {
   const b = req.body;
   const id = 'A-' + crypto.randomBytes(6).toString('hex');
@@ -1636,6 +1954,8 @@ admin.post('/announcement/delete', validate(S.annDelete), (req, res) => {
   const r = q.deleteAnn.run(req.body.id);
   res.json({ ok: true, removed: r.changes });
 });
+
+/* ----- APP VERSION + KILLSWITCH + CRASH ----- */
 admin.post('/app-version/add', validate(S.appVersionAdd), (req, res) => {
   const b = req.body;
   try {
@@ -1660,6 +1980,108 @@ admin.post('/killswitch/list', (req, res) => {
 admin.post('/crash/list', validate(z.object({ limit: limitSchema(100, 500) })), (req, res) => {
   const rows = q.listCrash.all(req.body.limit);
   res.json({ ok: true, total: rows.length, crashes: rows.map(c => ({ id: c.id, key: c.key, deviceId: c.device_id, appVersion: c.app_version, game: c.game, stack: c.stack, context: c.context ? JSON.parse(c.context) : null, createdAt: c.created_at })) });
+});
+
+/* ===== REMOTE GAME DATA ADMIN (v7) ===== */
+admin.post('/game-data/add', validate(S.gdpAdd), (req, res) => {
+  const b = req.body;
+  if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại' });
+
+  let version = b.version;
+  if (!version) {
+    const mx = db.prepare('SELECT MAX(version) v FROM game_data_packs WHERE game = ? AND channel = ?').get(b.game, b.channel);
+    version = (mx?.v || 0) + 1;
+  }
+
+  const payloadStr = JSON.stringify(b.payload);
+  if (payloadStr.length > 1_500_000)
+    return res.status(413).json({ ok: false, msg: 'Payload quá lớn (>1.5MB)' });
+
+  const id = 'GDP-' + crypto.randomBytes(8).toString('hex').toUpperCase();
+  const signature = signDataPack(id, b.game, version, payloadStr);
+
+  try {
+    q.gdpInsert.run({
+      id, game: b.game, version, channel: b.channel,
+      payload: payloadStr, signature,
+      minPlan: b.minPlan, enabled: b.enabled ? 1 : 0,
+      rollout: b.rolloutPercent, notes: b.notes || null,
+      createdAt: Date.now()
+    });
+  } catch (e) {
+    return res.status(409).json({ ok: false, msg: 'Version đã tồn tại hoặc lỗi: ' + e.message });
+  }
+
+  auditLog('GDP_ADD', { ip: req.ip, id, game: b.game, version, channel: b.channel });
+  res.json({ ok: true, msg: 'Đã tạo data pack', id, version, signature });
+});
+
+admin.post('/game-data/list', validate(S.gdpList), (req, res) => {
+  const rows = q.gdpList.all(req.body.game, req.body.limit);
+  res.json({
+    ok: true, total: rows.length,
+    packs: rows.map(p => ({
+      id: p.id, game: p.game, version: p.version, channel: p.channel,
+      minPlan: p.min_plan, enabled: !!p.enabled,
+      rolloutPercent: p.rollout_percent, notes: p.notes,
+      createdAt: p.created_at, payloadSize: p.payload.length,
+      valid: verifyDataPack(p)
+    }))
+  });
+});
+
+admin.post('/game-data/preview', validate(z.object({ id: z.string().min(1).max(64) })), (req, res) => {
+  const p = q.gdpGet.get(req.body.id);
+  if (!p) return res.status(404).json({ ok: false, msg: 'Pack không tồn tại' });
+  res.json({ ok: true, pack: { ...p, enabled: !!p.enabled, payload: JSON.parse(p.payload) }, valid: verifyDataPack(p) });
+});
+
+admin.post('/game-data/delete', validate(S.gdpDelete), (req, res) => {
+  const r = q.gdpDelete.run(req.body.id);
+  auditLog('GDP_DELETE', { ip: req.ip, id: req.body.id });
+  res.json({ ok: true, removed: r.changes });
+});
+
+admin.post('/game-data/toggle', validate(S.gdpToggle), (req, res) => {
+  const r = q.gdpToggle.run(req.body.enabled ? 1 : 0, req.body.id);
+  auditLog('GDP_TOGGLE', { ip: req.ip, id: req.body.id, enabled: req.body.enabled });
+  res.json({ ok: true, changed: r.changes, enabled: req.body.enabled });
+});
+
+admin.post('/game-data/override-set', validate(S.gdpOverride), (req, res) => {
+  const { deviceId, game, packId } = req.body;
+  const p = q.gdpGet.get(packId);
+  if (!p) return res.status(404).json({ ok: false, msg: 'Pack không tồn tại' });
+  if (p.game !== game) return res.status(400).json({ ok: false, msg: 'Pack không thuộc game này' });
+  q.gdoUpsert.run(deviceId, game, packId, Date.now());
+  auditLog('GDP_OVERRIDE_SET', { ip: req.ip, deviceId, game, packId });
+  res.json({ ok: true, msg: 'Đã ghim pack cho thiết bị' });
+});
+
+admin.post('/game-data/override-clear', validate(S.gdpOverrideClear), (req, res) => {
+  q.gdoDelete.run(req.body.deviceId, req.body.game);
+  auditLog('GDP_OVERRIDE_CLEAR', { ip: req.ip, deviceId: req.body.deviceId, game: req.body.game });
+  res.json({ ok: true });
+});
+
+admin.post('/game-data/override-list', validate(z.object({
+  game: z.string().min(1).max(32),
+  limit: limitSchema(100, 500)
+})), (req, res) => {
+  const rows = q.gdoList.all(req.body.game, req.body.limit);
+  res.json({ ok: true, overrides: rows });
+});
+
+admin.post('/game-data/clients', validate(z.object({
+  game: z.string().min(1).max(32),
+  limit: limitSchema(100, 500)
+})), (req, res) => {
+  const rows = db.prepare(`SELECT * FROM game_data_clients WHERE game = ? ORDER BY last_fetch DESC LIMIT ?`)
+    .all(req.body.game, req.body.limit);
+  res.json({
+    ok: true, total: rows.length,
+    clients: rows.map(c => ({ deviceId: c.device_id, channel: c.channel, currentVersion: c.current_version, lastFetch: c.last_fetch, fetchCount: c.fetch_count }))
+  });
 });
 
 app.use('/api/admin', admin);
@@ -1696,7 +2118,13 @@ app.get('/metrics', (req, res) => {
     `license_server_proxies_enabled ${db.prepare('SELECT COUNT(*) c FROM proxies WHERE enabled = 1').get().c}`,
     '# HELP license_server_injections_total Total injections',
     '# TYPE license_server_injections_total counter',
-    `license_server_injections_total ${db.prepare('SELECT COUNT(*) c FROM injections').get().c}`
+    `license_server_injections_total ${db.prepare('SELECT COUNT(*) c FROM injections').get().c}`,
+    '# HELP license_server_game_data_packs_total Total data packs',
+    '# TYPE license_server_game_data_packs_total gauge',
+    `license_server_game_data_packs_total ${db.prepare('SELECT COUNT(*) c FROM game_data_packs').get().c}`,
+    '# HELP license_server_game_data_fetches_total Total data fetches',
+    '# TYPE license_server_game_data_fetches_total counter',
+    `license_server_game_data_fetches_total ${metrics.counters.game_data_fetch || 0}`
   ];
   for (const [k, v] of Object.entries(metrics.counters)) lines.push(`license_server_counter{name="${k}"} ${v}`);
   res.set('Content-Type', 'text/plain; version=0.0.4');
@@ -1710,7 +2138,8 @@ app.get('/api/status', (req, res) => {
     totalMatches: db.prepare('SELECT COUNT(*) c FROM matches').get().c,
     totalProxies: db.prepare('SELECT COUNT(*) c FROM proxies').get().c,
     totalGames: Object.keys(GAMES).length,
-    totalMods: Object.keys(FEATURES).length
+    totalMods: Object.keys(FEATURES).length,
+    totalDataPacks: db.prepare('SELECT COUNT(*) c FROM game_data_packs').get().c
   });
 });
 
@@ -1742,12 +2171,14 @@ const purge = () => {
   const r4 = db.prepare('DELETE FROM proxy_sticky WHERE expires_at < ?').run(Date.now());
   const r5 = q.purgeInject.run(Date.now() - 10 * 60 * 1000);
   const r6 = q.rlPurge.run(Math.floor(Date.now() / 60000) - 10);
+  const r7 = db.prepare('DELETE FROM game_data_clients WHERE last_fetch < ?').run(Date.now() - 90 * 86400000);
   if (r1.changes) logInfo('cleanup keys', { count: r1.changes });
   if (r2.changes) logInfo('cleanup revoked', { count: r2.changes });
   if (r3.changes) logInfo('cleanup proxy_usage', { count: r3.changes });
   if (r4.changes) logInfo('cleanup sticky', { count: r4.changes });
   if (r5.changes) logInfo('cleanup injections', { count: r5.changes });
   if (r6.changes) logInfo('cleanup rate_limits', { count: r6.changes });
+  if (r7.changes) logInfo('cleanup game_data_clients', { count: r7.changes });
 };
 function autoBackup() {
   try {
@@ -1780,6 +2211,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`  💾 DB: ${DB_PATH}`);
   console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Proxies: ${n('proxies')} | Injections: ${n('injections')}`);
+  console.log(`  📦 Data Packs: ${n('game_data_packs')} | Clients tracked: ${n('game_data_clients')}`);
   console.log('==================================================');
   console.log('👉 Đang chờ App kết nối...');
   console.log('🔑 Demo keys: DEMO-VIP-0001 | ASTRA-VIP-8888');
