@@ -330,6 +330,18 @@ input:checked+.slider:before{transform:translateX(22px)}
 <p style="font-size:13px;color:#ccc">Trạng thái: <span style="color:var(--green)" id="panelStatus">Sẵn sàng</span></p>
 </div>
 <div style="margin-bottom:15px">
+<!-- REMOTE DATA PACK CARD MỚI -->
+<div id="remoteDataCard" style="display:none; background:rgba(76,175,80,.1); border:1px solid var(--green); border-radius:10px; padding:12px; margin-bottom:10px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <div style="font-size:14px;font-weight:bold;color:var(--green);display:flex;align-items:center;gap:5px;">📦 Gói Cấu Hình Từ Admin</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px;" id="remoteDataDesc">Phiên bản: v1</div>
+    </div>
+    <label class="switch" style="transform:scale(0.8)"><input type="checkbox" id="remoteDataToggle" onchange="toggleRemotePack(this.checked)"><span class="slider"></span></label>
+  </div>
+</div>
+<!-- HẾT REMOTE DATA PACK CARD -->
+
 <button class="preset-btn" onclick="showPresetSheet()">📁 Presets</button>
 <button class="preset-btn" onclick="syncConfig()" style="border-color:var(--blue);color:var(--blue)">☁️ Sync config lên server</button>
 <button class="preset-btn" onclick="syncModState()" style="border-color:var(--green);color:var(--green)">🔄 Đồng bộ trạng thái mod từ server</button>
@@ -473,6 +485,8 @@ input:checked+.slider:before{transform:translateX(22px)}
 <script>
 'use strict';
 const SERVER_URL ='https://astra-sever.onrender.com';
+// Thay đổi TOKEN_SECRET này cho giống bên Server
+const TOKEN_SECRET = "Mã_TOKEN_SECRET_CỦA_BẠN_Ở_RENDER"; 
 
 const ICONS = {
 iconAppLogo:'<svg viewBox="0 0 100 100"><defs><linearGradient id="lgA" x1="50" y1="5" x2="50" y2="95" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#6a8cff"/></linearGradient></defs><path d="M50 8L94 90H76L50 42L24 90H6L50 8Z" fill="url(#lgA)" stroke="none"/><path d="M50 58L62 80H38L50 58Z" fill="#050505"/></svg>',
@@ -518,7 +532,8 @@ const AppState = {
   deviceId: '', sessionStart: Date.now(), injectCount: 0,
   soundEnabled: true, hapticEnabled: true, theme: 'dark',
   keyCheckAttempts: [], version: '6.0.0', serverOnline: false, isBound: false,
-  lastPayload: null, lastSid: null, dnd: false, serverModState: null
+  lastPayload: null, lastSid: null, dnd: false, serverModState: null,
+  currentRemotePack: null
 };
 const K = {
   key:'astra_key', keyExpire:'astra_key_expire', plan:'astra_plan', iccid:'astra_iccid', meid:'astra_meid',
@@ -1047,7 +1062,12 @@ async function syncGameData() {
     });
 
     if (res.status === 304) {
-      logEvent('info', `Data ${game} đã là mới nhất (v${currentVersion})`);
+      // Nếu đã là mới nhất, vẫn phải hiển thị thẻ data cũ (nếu có lưu)
+      const savedPayload = Storage.getJSON('astra_payload_' + game, null);
+      if (savedPayload) {
+        AppState.currentRemotePack = savedPayload;
+        showRemoteDataCard(savedPayload);
+      }
       return;
     }
 
@@ -1055,14 +1075,56 @@ async function syncGameData() {
     if (!data.ok || !data.update) return;
 
     if (data.pack && data.pack.payload) {
-      applyRemotePayload(data.pack.payload);
+      const packInfo = { version: data.pack.version, payload: data.pack.payload, enabled: false };
+      
+      // Lưu vào bộ nhớ tạm
+      Storage.setJSON('astra_payload_' + game, packInfo);
       Storage.set('astra_data_version_' + game, data.pack.version);
-      logEvent('success', `Đã cập nhật Data Pack v${data.pack.version} từ Server`);
-      toast(`Đã tải cấu hình mới (v${data.pack.version})`, 'success');
+      
+      // Hiển thị thẻ thông báo cho người chơi
+      showRemoteDataCard(packInfo);
+      toast(`Admin vừa gửi gói cấu hình mới (v${data.pack.version})!`, 'info', 5000);
+      logEvent('success', `Nhận Data Pack v${data.pack.version} từ Server`);
     }
   } catch (e) {
     logEvent('warn', 'Không thể tải Data Pack: ' + e.message);
   }
+}
+
+function showRemoteDataCard(packInfo) {
+  const card = $('remoteDataCard');
+  const desc = $('remoteDataDesc');
+  const toggle = $('remoteDataToggle');
+  
+  if (!card) return;
+  
+  card.style.display = 'block';
+  desc.innerHTML = `Phiên bản: <b>v${packInfo.version}</b> | Trạng thái: ${packInfo.enabled ? '<span style="color:var(--green)">Đang bật</span>' : '<span style="color:var(--orange)">Đang tắt</span>'}`;
+  toggle.checked = packInfo.enabled;
+}
+
+function toggleRemotePack(enabled) {
+  const game = AppState.currentGamePackage;
+  const packInfo = Storage.getJSON('astra_payload_' + game, null);
+  
+  if (!packInfo) return;
+
+  packInfo.enabled = enabled;
+  Storage.setJSON('astra_payload_' + game, packInfo);
+  
+  if (enabled) {
+    // ÁP DỤNG CẤU HÌNH TỪ ADMIN
+    applyRemotePayload(packInfo.payload);
+    toast('Đã BẬT gói cấu hình từ Admin', 'success');
+    logEvent('info', `Kích hoạt Data Pack v${packInfo.version}`);
+  } else {
+    // TẮT CẤU HÌNH (Có thể khôi phục mặc định nếu muốn, nhưng ở đây ta chỉ ngừng áp dụng)
+    toast('Đã TẮT gói cấu hình từ Admin', 'info');
+    logEvent('info', `Hủy kích hoạt Data Pack v${packInfo.version}`);
+    // Tùy chọn: renderModConfig() để reset lại các thông số về mặc định
+  }
+  
+  showRemoteDataCard(packInfo);
 }
 
 function applyRemotePayload(payload) {
