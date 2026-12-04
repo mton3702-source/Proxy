@@ -263,12 +263,15 @@ async function apiFetch(path, body = {}) {
 async function loadStats() {
     try {
         const data = await apiFetch('/stats');
-        $('stTotal').innerText = data.total;
-        $('stActive').innerText = data.active;
+        $('stTotal').innerText = data.total || 0;
+        $('stActive').innerText = data.active || 0;
         $('stLive').innerText = data.liveMods || 0;
         $('stRev').innerText = (data.totalRevenue || 0).toLocaleString() + 'đ';
-        loadChart(); loadHealth();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { 
+        console.log('Lỗi stats:', e); 
+    }
+    loadChart(); 
+    loadHealth();
 }
 
 async function loadHealth() {
@@ -277,12 +280,42 @@ async function loadHealth() {
         $('healthInfo').innerHTML = `
             Uptime: ${Math.floor(d.uptime/3600)}h ${Math.floor((d.uptime%3600)/60)}m<br>
             RAM: ${d.ram}<br>
-            Kết nối Live: ${d.connections}
+            Dung lượng DB: ${d.dbSize ? Math.round(d.dbSize/1024) + ' KB' : 'N/A'}<br>
+            Kết nối Live: ${d.connections} thiết bị
         `;
-    } catch(e) {}
+    } catch(e) { 
+        $('healthInfo').innerHTML = 'Không thể kết nối tới Server.'; 
+    }
 }
 
 async function loadChart() {
+    try {
+        const d = await apiFetch('/metrics/dashboard', { range: '7d' });
+        
+        let labels = d.daily && d.daily.length > 0 ? d.daily.map(x => x.date.slice(5)) : ['Hôm nay'];
+        let revData = d.daily && d.daily.length > 0 ? d.daily.map(x => x.total_revenue || 0) : [0];
+        
+        if (revChartInstance) revChartInstance.destroy();
+        const ctx = document.getElementById('revChart').getContext('2d');
+        revChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Doanh thu (VNĐ)',
+                    data: revData,
+                    borderColor: '#4a7cff',
+                    backgroundColor: 'rgba(74,124,255,0.2)',
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+    } catch(e) { 
+        console.log('Lỗi biểu đồ:', e); 
+    }
+}
     try {
         const d = await apiFetch('/metrics/dashboard', { range: '7d' });
         const labels = d.daily.map(x => x.date.slice(5)); // MM-DD
