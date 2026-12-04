@@ -753,6 +753,7 @@ function restoreSession() {
     $('currentPlanDisplay').innerText = `Gói: ${AppState.userPlan}`;
     if (AppState.currentIccid && AppState.currentMeid) { AppState.isBound = true; const btn = $('changeDeviceBtn'); if (btn) btn.style.display = 'block'; }
     scheduleExpiryNotification(); startSessionTimer();
+    syncGameData(); // Gọi đồng bộ Data từ Server khi mở app
   } else if (exp) { Storage.remove(K.keyExpire); toast('Key hết hạn', 'error'); }
   if (AppState.currentIccid) { const el = $('iccidInput'); if (el) el.value = AppState.currentIccid }
   if (AppState.currentMeid) { const el = $('meidInput'); if (el) el.value = AppState.currentMeid }
@@ -1025,8 +1026,58 @@ async function selectGame(name, pkg) {
   const g = GAME_LIBRARY[pkg];
   if (g) { $('dynamicGameEmoji').innerText = g.icon; const icon = $('dynamicGameIcon'); if (icon) icon.style.background = g.color; }
   renderModConfig(); navTo('page5');
+  
   await syncModState(true);
+  await syncGameData(); // <-- GỌI ĐỒNG BỘ DATA TỪ SERVER
 }
+
+/* ============ BỔ SUNG: REMOTE GAME DATA (LẤY TỪ SERVER) ============ */
+async function syncGameData() {
+  const key = Storage.get(K.key, '');
+  const game = AppState.currentGamePackage;
+  if (!key || !game) return;
+
+  let currentVersion = parseInt(Storage.get('astra_data_version_' + game, '0')) || 0;
+
+  try {
+    const res = await fetch(`${SERVER_URL}/api/game/data/fetch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, game, currentVersion })
+    });
+
+    if (res.status === 304) {
+      logEvent('info', `Data ${game} đã là mới nhất (v${currentVersion})`);
+      return;
+    }
+
+    const data = await res.json();
+    if (!data.ok || !data.update) return;
+
+    if (data.pack && data.pack.payload) {
+      applyRemotePayload(data.pack.payload);
+      Storage.set('astra_data_version_' + game, data.pack.version);
+      logEvent('success', `Đã cập nhật Data Pack v${data.pack.version} từ Server`);
+      toast(`Đã tải cấu hình mới (v${data.pack.version})`, 'success');
+    }
+  } catch (e) {
+    logEvent('warn', 'Không thể tải Data Pack: ' + e.message);
+  }
+}
+
+function applyRemotePayload(payload) {
+  if (payload.mods) {
+    const allConfigs = Storage.getJSON(K.modConfig, {});
+    for (const [modId, modData] of Object.entries(payload.mods)) {
+      if (allConfigs[modId]) {
+        allConfigs[modId].options = { ...allConfigs[modId].options, ...modData };
+      }
+    }
+    Storage.setJSON(K.modConfig, allConfigs);
+    renderModConfig();
+  }
+}
+/* ================================================================= */
 
 /* ============ MOD CONFIG ============ */
 function renderModConfig() {
