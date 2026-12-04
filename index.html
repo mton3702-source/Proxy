@@ -1075,6 +1075,7 @@ async function syncGameData() {
     if (!data.ok || !data.update) return;
 
     if (data.pack && data.pack.payload) {
+      // Mặc định gói mới tải về sẽ ở trạng thái Tắt (false) để người dùng tự chọn
       const packInfo = { version: data.pack.version, payload: data.pack.payload, enabled: false };
       
       // Lưu vào bộ nhớ tạm
