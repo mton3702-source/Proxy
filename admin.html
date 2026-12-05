@@ -361,7 +361,9 @@ select.form-input{cursor:pointer;appearance:none;
 // ============================================================
 
 // ---------- CONSTANTS ----------
-const SERVER_URL ='https://astra-sever.onrender.com'; 
+const SERVER_URL = window.location.hostname.includes('github.io')
+  ? 'https://astra-sever.onrender.com'
+  : window.location.origin;
 const SESSION_TIMEOUT = 30 * 60 * 1000;
 const FORM_PREFIX = 'astra_form_v9_';
 
@@ -527,7 +529,7 @@ async function apiFetch(path, body = {}) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      const res = await fetch(`${SERVER_URL}/admin${path}`, {
+      const res = await fetch(`${SERVER_URL}/api/admin${path}`, {
         method: 'POST',
         headers: {'Content-Type':'application/json','X-Admin-Secret': ADMIN_SECRET},
         body: JSON.stringify(body)
