@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#050505">
-<title>ASTRA ADMIN v9</title>
+<title>ASTRA ADMIN v10</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#050505;--panel:#111114;--panel2:#18181d;--panel3:#202028;
   --text:#f5f5f7;--muted:#8a8a95;--border:#2a2a32;
   --blue:#4a7cff;--purple:#a855f7;--green:#22c55e;
-  --red:#ef4444;--orange:#f59e0b;
+  --red:#ef4444;--orange:#f59e0b;--cyan:#06b6d4;
   --glow:0 0 24px rgba(74,124,255,.35);
   --glow-red:0 0 24px rgba(239,68,68,.4);
   --radius-md:12px;--radius-lg:16px;
@@ -40,7 +40,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:14p
 
 .nox-card{background:linear-gradient(145deg,var(--panel),var(--panel2));
   border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;margin-bottom:18px;
-  box-shadow:0 2px 8px rgba(0,0,0,.4);transition:box-shadow .2s}
+  box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .nox-card.danger{border-color:rgba(239,68,68,.4);box-shadow:var(--glow-red)}
 
 .form-input{width:100%;background:var(--panel3);border:1.5px solid var(--border);
@@ -59,14 +59,15 @@ select.form-input{cursor:pointer;appearance:none;
   justify-content:center;gap:8px}
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.6;cursor:not-allowed}
-.btn-primary{width:100%;padding:16px;font-family:'Orbitron';font-size:15px;
-  font-weight:900;letter-spacing:1px}
+.btn-primary{width:100%;padding:16px;font-family:'Orbitron';font-size:15px;font-weight:900;letter-spacing:1px}
 .btn-primary.green{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff}
 .btn-primary.blue{background:linear-gradient(135deg,#3b6ef0,#4a7cff);color:#fff;box-shadow:var(--glow)}
 .btn-primary.red{background:linear-gradient(135deg,#dc2626,#ef4444);color:#fff;box-shadow:var(--glow-red)}
 .btn-primary.purple{background:linear-gradient(135deg,#9333ea,#a855f7);color:#fff}
+.btn-primary.orange{background:linear-gradient(135deg,#d97706,#f59e0b);color:#fff}
 .btn-sm{padding:7px 12px;font-size:11px;font-weight:700;border-radius:8px;
   text-transform:uppercase;letter-spacing:.5px}
+.btn-ghost{background:transparent;border:1.5px solid var(--border);color:var(--muted)}
 .btn-ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.3);
   transform:scale(0);animation:ripple .6s ease-out;pointer-events:none}
 @keyframes ripple{to{transform:scale(4);opacity:0}}
@@ -79,16 +80,14 @@ select.form-input{cursor:pointer;appearance:none;
   display:flex;justify-content:space-around;padding:12px 10px calc(16px + var(--safe-bottom));
   border-top:1px solid var(--border);z-index:100}
 .nav-item{display:flex;flex-direction:column;align-items:center;color:var(--muted);
-  font-size:10px;gap:4px;cursor:pointer;transition:.2s;padding:6px 12px;border-radius:10px}
+  font-size:10px;gap:4px;cursor:pointer;transition:.2s;padding:6px 8px;border-radius:10px}
 .nav-item.active{color:var(--blue);background:rgba(74,124,255,.1)}
 .nav-item .ic{font-size:20px;transition:transform .3s var(--spring)}
 .nav-item.active .ic{transform:scale(1.15) translateY(-2px)}
 
 .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:15px}
 .stat-card{background:linear-gradient(145deg,var(--panel),var(--panel2));
-  border:1px solid var(--border);border-radius:14px;padding:16px;
-  text-align:center;transition:transform .2s}
-.stat-card:hover{transform:translateY(-2px)}
+  border:1px solid var(--border);border-radius:14px;padding:16px;text-align:center}
 .stat-value{font-family:'Orbitron';font-size:26px;font-weight:900;color:var(--blue)}
 .stat-label{font-size:10px;color:var(--muted);margin-top:6px;text-transform:uppercase;letter-spacing:1px}
 
@@ -100,12 +99,11 @@ select.form-input{cursor:pointer;appearance:none;
   animation:toastIn .4s var(--spring);font-size:14px;word-break:break-all;
   border-left:4px solid var(--green)}
 .toast.error{border-left-color:var(--red)}
+.toast.info{border-left-color:var(--blue)}
 @keyframes toastIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
 
 .list-item{background:var(--panel2);border:1px solid var(--border);
-  border-radius:12px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;
-  transition:transform .15s}
-.list-item:hover{transform:translateX(2px)}
+  border-radius:12px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
 
 .device-info{background:rgba(74,124,255,.08);border:1px dashed var(--blue);
   border-radius:8px;padding:10px;margin-top:6px;font-size:12px;color:#ddd}
@@ -150,6 +148,16 @@ select.form-input{cursor:pointer;appearance:none;
   background:linear-gradient(90deg,var(--green),var(--blue));z-index:1000;
   transform:scaleX(0);transform-origin:left;transition:transform .3s}
 .status-bar.active{transform:scaleX(1)}
+
+.tabs{display:flex;gap:4px;background:var(--panel2);padding:4px;border-radius:10px;margin-bottom:14px}
+.tab{flex:1;text-align:center;padding:10px;border-radius:8px;font-size:12px;
+  font-weight:600;cursor:pointer;color:var(--muted);transition:.2s}
+.tab.active{background:var(--blue);color:#fff}
+
+.kv-row{display:flex;justify-content:space-between;padding:6px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,.05)}
+.kv-row:last-child{border-bottom:none}
+.kv-key{color:var(--muted)}
+.kv-val{color:var(--text);font-weight:600}
 </style>
 </head>
 <body>
@@ -160,9 +168,9 @@ select.form-input{cursor:pointer;appearance:none;
 <!-- LOGIN -->
 <div id="login" class="login-screen">
   <div class="nox-card" style="width:100%;max-width:400px">
-    <h2 class="orbitron" style="color:var(--red);text-align:center;margin-bottom:8px;font-size:24px">ASTRA v9</h2>
+    <h2 class="orbitron" style="color:var(--red);text-align:center;margin-bottom:8px;font-size:24px">ASTRA v10</h2>
     <p style="text-align:center;color:var(--muted);font-size:12px;margin-bottom:20px">ADMIN CONTROL PANEL</p>
-    <input type="password" class="form-input" id="adminSecret" placeholder="ADMIN_SECRET...">
+    <input type="password" class="form-input" id="adminSecret" placeholder="ADMIN_SECRET..." onkeypress="if(event.key==='Enter')login()">
     <button class="btn btn-primary red" onclick="login()">ĐĂNG NHẬP</button>
   </div>
 </div>
@@ -170,13 +178,13 @@ select.form-input{cursor:pointer;appearance:none;
 <!-- APP -->
 <div id="app" style="display:none;height:100%">
 
-  <!-- DASHBOARD -->
+  <!-- ============ DASHBOARD ============ -->
   <div id="page-dashboard" class="page active">
     <header>
       <div class="logo-text">DASHBOARD</div>
       <div style="display:flex;gap:8px">
         <button class="btn-sm btn btn-ghost" onclick="loadStats()">🔄</button>
-        <button class="btn-sm btn btn-primary red" style="width:auto" onclick="logout()">THOÁT</button>
+        <button class="btn-sm btn btn-primary red" style="width:auto;padding:7px 12px;font-size:11px" onclick="logout()">THOÁT</button>
       </div>
     </header>
     <div class="content-padded">
@@ -185,35 +193,50 @@ select.form-input{cursor:pointer;appearance:none;
         <div class="stat-card"><div class="stat-value" id="stTotal">—</div><div class="stat-label">Tổng Key</div></div>
         <div class="stat-card"><div class="stat-value" id="stActive" style="color:var(--green)">—</div><div class="stat-label">Active</div></div>
         <div class="stat-card"><div class="stat-value" id="stBound" style="color:var(--blue)">—</div><div class="stat-label">Đã Bind</div></div>
-        <div class="stat-card"><div class="stat-value" id="stData" style="color:var(--orange)">—</div><div class="stat-label">Data Packs</div></div>
+        <div class="stat-card"><div class="stat-value" id="stUnused" style="color:var(--orange)">—</div><div class="stat-label">Chưa dùng</div></div>
       </div>
+
       <div class="nox-card" style="margin-top:20px">
-        <h4 class="orbitron" style="font-size:13px;color:var(--green);margin-bottom:10px">💾 TRẠNG THÁI LƯU TRỮ</h4>
-        <div style="font-size:12px;color:var(--muted);line-height:1.8">
-          <div>✅ Auto-backup: <span id="bkStatus" style="color:var(--green)">Đang bật (1h/lần)</span></div>
-          <div>📦 Snapshot gần nhất: <span id="bkLast" style="color:var(--orange)">—</span></div>
-          <div>🔒 WAL Log: <span style="color:var(--green)">Hoạt động</span></div>
+        <h4 class="orbitron" style="font-size:13px;color:var(--cyan);margin-bottom:12px">📈 THỐNG KÊ CHI TIẾT</h4>
+        <div id="detailStats">
+          <div class="kv-row"><span class="kv-key">Đã hết hạn</span><span class="kv-val" id="stExpired">—</span></div>
+          <div class="kv-row"><span class="kv-key">Khóa cứng</span><span class="kv-val" id="stHardlock">—</span></div>
+          <div class="kv-row"><span class="kv-key">Tổng matches</span><span class="kv-val" id="stMatches">—</span></div>
+          <div class="kv-row"><span class="kv-key">Tổng replays</span><span class="kv-val" id="stReplays">—</span></div>
+          <div class="kv-row"><span class="kv-key">Tổng proxy</span><span class="kv-val" id="stProxies">—</span></div>
+          <div class="kv-row"><span class="kv-key">Proxy hoạt động</span><span class="kv-val" id="stProxiesEnabled">—</span></div>
+          <div class="kv-row"><span class="kv-key">Injections</span><span class="kv-val" id="stInjections">—</span></div>
+          <div class="kv-row"><span class="kv-key">Crashes</span><span class="kv-val" id="stCrashes">—</span></div>
+          <div class="kv-row"><span class="kv-key">Kill switch active</span><span class="kv-val" id="stKills">—</span></div>
+          <div class="kv-row"><span class="kv-key">Data packs</span><span class="kv-val" id="stDataPacks">—</span></div>
+          <div class="kv-row"><span class="kv-key">Uptime</span><span class="kv-val" id="stUptime">—</span></div>
         </div>
-        <button class="btn btn-primary blue" style="margin-top:12px;font-size:13px;padding:12px" onclick="openBackupPanel()">🗄️ QUẢN LÝ BACKUP</button>
+      </div>
+
+      <div class="nox-card">
+        <h4 class="orbitron" style="font-size:13px;color:var(--purple);margin-bottom:12px">📊 PHÂN BỔ GÓI</h4>
+        <div id="planStats" style="display:flex;flex-direction:column;gap:8px">
+          <div class="skeleton" style="height:20px"></div>
+        </div>
       </div>
     </div>
     <div class="bottom-nav">
       <div class="nav-item active" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
       <div class="nav-item" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
-      <div class="nav-item" onclick="navTo('data', this)"><span class="ic">📦</span>DATA</div>
+      <div class="nav-item" onclick="navTo('proxy', this)"><span class="ic">🌐</span>PROXY</div>
       <div class="nav-item" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
       <div class="nav-item" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
     </div>
   </div>
 
-  <!-- KEYS -->
+  <!-- ============ KEYS ============ -->
   <div id="page-keys" class="page">
     <header><div class="logo-text">QUẢN LÝ KEY</div></header>
     <div class="content-padded">
       <div class="nox-card">
         <div class="form-header">
           <h4 class="orbitron" style="color:var(--green);font-size:13px">🔑 TẠO KEY MỚI</h4>
-          <button class="btn-reset" onclick="resetForm(['genCount','genDays'])">Xóa Form</button>
+          <button class="btn-reset" onclick="resetForm(['genCount','genDays','genPrefix'])">Xóa Form</button>
         </div>
         <input type="number" class="form-input" id="genCount" placeholder="Số lượng" value="10">
         <select class="form-input" id="genPlan">
@@ -222,6 +245,14 @@ select.form-input{cursor:pointer;appearance:none;
           <option value="FREE">Gói FREE</option>
         </select>
         <input type="number" class="form-input" id="genDays" placeholder="Số ngày" value="30">
+        <div class="form-row">
+          <input type="number" class="form-input" id="genMaxChanges" placeholder="Max changes" value="3" style="flex:1">
+          <input type="text" class="form-input" id="genPrefix" placeholder="Prefix" value="LIC" style="flex:1">
+        </div>
+        <select class="form-input" id="genHardlock">
+          <option value="true">Hard Lock (không cho đổi)</option>
+          <option value="false">Cho phép đổi thiết bị</option>
+        </select>
         <button class="btn btn-primary green" onclick="genKeys(this)">TẠO KEY</button>
         <div id="genResult" class="code-box"></div>
         <button id="copyAllBtn" class="btn btn-primary blue" style="display:none;margin-top:8px;font-size:12px;padding:10px" onclick="copyAllKeys()">📋 COPY TẤT CẢ</button>
@@ -229,68 +260,35 @@ select.form-input{cursor:pointer;appearance:none;
 
       <div class="search-bar">
         <span class="ic">🔍</span>
-        <input class="form-input" id="keySearch" placeholder="Tìm key, plan, trạng thái..." oninput="debouncedSearchKeys()">
+        <input class="form-input" id="keySearch" placeholder="Tìm key..." oninput="debouncedSearchKeys()">
       </div>
       <div class="filter-pills">
-        <div class="pill active" onclick="setKeyFilter('all', this)">Tất cả</div>
+        <div class="pill active" onclick="setKeyFilter('', this)">Tất cả</div>
         <div class="pill" onclick="setKeyFilter('active', this)">Active</div>
         <div class="pill" onclick="setKeyFilter('bound', this)">Đã bind</div>
+        <div class="pill" onclick="setKeyFilter('unbound', this)">Chưa bind</div>
         <div class="pill" onclick="setKeyFilter('expired', this)">Hết hạn</div>
+        <div class="pill" onclick="setKeyFilter('hardlock', this)">Khóa cứng</div>
       </div>
       <div id="keyList"><div class="skeleton" style="height:80px;margin-bottom:10px"></div><div class="skeleton" style="height:80px"></div></div>
     </div>
     <div class="bottom-nav">
       <div class="nav-item" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
       <div class="nav-item active" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
-      <div class="nav-item" onclick="navTo('data', this)"><span class="ic">📦</span>DATA</div>
+      <div class="nav-item" onclick="navTo('proxy', this)"><span class="ic">🌐</span>PROXY</div>
       <div class="nav-item" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
       <div class="nav-item" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
     </div>
   </div>
 
-  <!-- DATA PACKS -->
-  <div id="page-data" class="page">
-    <header><div class="logo-text">DATA PACKS</div></header>
-    <div class="content-padded">
-      <div class="nox-card">
-        <div class="form-header">
-          <h4 class="orbitron" style="color:var(--purple);font-size:13px">📦 TẠO DATA PACK</h4>
-          <button class="btn-reset" onclick="resetForm(['dpRollout','dpPayload'])">Xóa Form</button>
-        </div>
-        <select class="form-input" id="dpGame">
-          <option value="com.garena.game.kgvn">Free Fire VN</option>
-          <option value="pubgm">PUBG Mobile</option>
-          <option value="mlbb">Mobile Legends</option>
-        </select>
-        <select class="form-input" id="dpPlan">
-          <option value="FREE">Gói FREE</option>
-          <option value="PRO">Gói PRO</option>
-          <option value="VIP">Gói VIP</option>
-        </select>
-        <input type="number" class="form-input" id="dpRollout" placeholder="Rollout % (0-100)" value="100">
-        <textarea class="form-input mono" id="dpPayload" placeholder="JSON Payload" style="min-height:100px">{"season":1,"features":[]}</textarea>
-        <button class="btn btn-primary blue" onclick="addDataPack(this)">TẠO PACK</button>
-      </div>
-      <h4 class="orbitron" style="font-size:13px;margin-bottom:10px">📋 DANH SÁCH PACKS</h4>
-      <div id="dataList"><div class="skeleton" style="height:80px"></div></div>
-    </div>
-    <div class="bottom-nav">
-      <div class="nav-item" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
-      <div class="nav-item" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
-      <div class="nav-item active" onclick="navTo('data', this)"><span class="ic">📦</span>DATA</div>
-      <div class="nav-item" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
-      <div class="nav-item" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
-    </div>
-  </div>
-
-  <!-- TOOLS -->
-  <div id="page-tools" class="page">
-    <header><div class="logo-text">CÔNG CỤ</div></header>
+  <!-- ============ PROXY ============ -->
+  <div id="page-proxy" class="page">
+    <header><div class="logo-text">PROXY</div></header>
     <div class="content-padded">
       <div class="nox-card">
         <div class="form-header">
           <h4 class="orbitron" style="color:var(--blue);font-size:13px">🌐 THÊM PROXY</h4>
-          <button class="btn-reset" onclick="resetForm(['pxHost','pxPort','pxUser','pxPass'])">Xóa</button>
+          <button class="btn-reset" onclick="resetForm(['pxHost','pxPort','pxUser','pxPass','pxLabel'])">Xóa</button>
         </div>
         <div class="form-row">
           <input type="text" class="form-input" id="pxHost" placeholder="Host/IP" style="flex:2">
@@ -302,52 +300,157 @@ select.form-input{cursor:pointer;appearance:none;
           <option value="socks5">SOCKS5</option>
         </select>
         <div class="form-row">
-          <input type="text" class="form-input" id="pxUser" placeholder="User">
-          <input type="text" class="form-input" id="pxPass" placeholder="Pass">
+          <input type="text" class="form-input" id="pxUser" placeholder="User (nếu có)">
+          <input type="text" class="form-input" id="pxPass" placeholder="Pass (nếu có)">
+        </div>
+        <input type="text" class="form-input" id="pxLabel" placeholder="Nhãn (tùy chọn)">
+        <div class="form-row">
+          <input type="number" class="form-input" id="pxWeight" placeholder="Weight" value="1" style="flex:1">
+          <select class="form-input" id="pxRequirePlan" style="flex:1">
+            <option value="FREE">FREE</option>
+            <option value="PRO" selected>PRO</option>
+            <option value="VIP">VIP</option>
+          </select>
         </div>
         <button class="btn btn-primary blue" onclick="addProxy(this)">THÊM PROXY</button>
       </div>
-      <div id="proxyList"><div class="skeleton" style="height:70px"></div></div>
 
-      <div class="nox-card danger" style="margin-top:20px">
-        <div class="form-header">
-          <h4 class="orbitron" style="color:var(--red);font-size:13px">🚨 KILL SWITCH</h4>
-          <button class="btn-reset" onclick="resetForm(['killId'])">Xóa</button>
-        </div>
-        <input type="text" class="form-input" id="killId" placeholder="Tên Mod hoặc ALL">
-        <button class="btn btn-primary red" onclick="killSwitchOn(this)">KÍCH HOẠT TẮT MOD</button>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button class="btn btn-primary blue" style="flex:1;padding:12px;font-size:12px" onclick="checkAllProxies(this)">🔍 TEST TẤT CẢ</button>
+        <button class="btn btn-primary purple" style="flex:1;padding:12px;font-size:12px" onclick="loadProxies()">🔄 TẢI LẠI</button>
       </div>
-      <div id="killList"></div>
+
+      <div id="proxyList"><div class="skeleton" style="height:70px"></div></div>
     </div>
     <div class="bottom-nav">
       <div class="nav-item" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
       <div class="nav-item" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
-      <div class="nav-item" onclick="navTo('data', this)"><span class="ic">📦</span>DATA</div>
+      <div class="nav-item active" onclick="navTo('proxy', this)"><span class="ic">🌐</span>PROXY</div>
+      <div class="nav-item" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
+      <div class="nav-item" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
+    </div>
+  </div>
+
+  <!-- ============ TOOLS ============ -->
+  <div id="page-tools" class="page">
+    <header><div class="logo-text">CÔNG CỤ</div></header>
+    <div class="content-padded">
+      <div class="tabs">
+        <div class="tab active" onclick="switchToolsTab('key', this)">🔑 KEY TOOLS</div>
+        <div class="tab" onclick="switchToolsTab('feature', this)">⚙️ FEATURE</div>
+        <div class="tab" onclick="switchToolsTab('preset', this)">📋 PRESET</div>
+      </div>
+
+      <!-- KEY TOOLS -->
+      <div id="toolsTab-key">
+        <div class="nox-card">
+          <h4 class="orbitron" style="font-size:13px;color:var(--orange);margin-bottom:12px">🔑 KEY ACTIONS</h4>
+          <input type="text" class="form-input" id="toolKey" placeholder="Nhập key..." style="text-transform:uppercase">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button class="btn btn-sm" style="background:var(--orange);color:#fff;padding:12px" onclick="toolAction('unbind')">🔓 Unbind</button>
+            <button class="btn btn-sm" style="background:var(--red);color:#fff;padding:12px" onclick="toolAction('hardlock-on')">🔒 Hard Lock</button>
+            <button class="btn btn-sm" style="background:var(--green);color:#fff;padding:12px" onclick="toolAction('hardlock-off')">🔓 Bỏ Lock</button>
+            <button class="btn btn-sm" style="background:var(--blue);color:#fff;padding:12px" onclick="toolAction('reset-changes')">🔄 Reset</button>
+          </div>
+          <button class="btn btn-primary purple" style="margin-top:10px;font-size:13px;padding:12px" onclick="showKeyHistory()">📜 XEM LỊCH SỬ</button>
+        </div>
+
+        <div class="nox-card">
+          <h4 class="orbitron" style="font-size:13px;color:var(--green);margin-bottom:12px">📅 GIA HẠN KEY</h4>
+          <input type="text" class="form-input" id="renewKey" placeholder="Nhập key..." style="text-transform:uppercase">
+          <input type="number" class="form-input" id="renewDays" placeholder="Số ngày cộng thêm" value="30">
+          <button class="btn btn-primary green" onclick="renewKey(this)">➕ CỘNG NGÀY</button>
+        </div>
+
+        <div id="historyBox" class="nox-card" style="display:none">
+          <div class="form-header">
+            <h4 class="orbitron" style="font-size:13px;color:var(--cyan)">📜 LỊCH SỬ KEY</h4>
+            <button class="btn-reset" onclick="$('historyBox').style.display='none'">Đóng</button>
+          </div>
+          <div id="historyList"></div>
+        </div>
+      </div>
+
+      <!-- FEATURE TAB -->
+      <div id="toolsTab-feature" style="display:none">
+        <div class="nox-card">
+          <h4 class="orbitron" style="font-size:13px;color:var(--purple);margin-bottom:12px">⚙️ SET FEATURE CHO DEVICE</h4>
+          <input type="text" class="form-input" id="featDeviceId" placeholder="Device ID (20 ký tự)">
+          <input type="text" class="form-input" id="featId" placeholder="Feature ID (vd: aimbot, esp)">
+          <select class="form-input" id="featEnabled">
+            <option value="true">BẬT</option>
+            <option value="false">TẮT</option>
+          </select>
+          <button class="btn btn-primary purple" onclick="setFeature(this)">SET FEATURE</button>
+        </div>
+
+        <div class="nox-card">
+          <h4 class="orbitron" style="font-size:13px;color:var(--blue);margin-bottom:12px">📋 LIST FEATURE CỦA DEVICE</h4>
+          <input type="text" class="form-input" id="featListDeviceId" placeholder="Device ID">
+          <button class="btn btn-primary blue" onclick="listFeatures(this)">XEM DANH SÁCH</button>
+          <div id="featListResult" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <!-- PRESET TAB -->
+      <div id="toolsTab-preset" style="display:none">
+        <div class="nox-card">
+          <h4 class="orbitron" style="font-size:13px;color:var(--orange);margin-bottom:12px">📋 TẠO PRESET</h4>
+          <input type="text" class="form-input" id="presetName" placeholder="Tên preset">
+          <input type="text" class="form-input" id="presetDesc" placeholder="Mô tả (tùy chọn)">
+          <select class="form-input" id="presetGame">
+            <option value="com.garena.game.kgvn">Free Fire VN</option>
+            <option value="pubgm">PUBG Mobile</option>
+            <option value="mlbb">Mobile Legends</option>
+            <option value="codm">COD Mobile</option>
+            <option value="lolm">LoL Wild Rift</option>
+          </select>
+          <textarea class="form-input mono" id="presetMods" placeholder='JSON mods: [{"id":"aimbot","enabled":true}]' style="min-height:80px">[{"id":"speed","enabled":true}]</textarea>
+          <select class="form-input" id="presetPlan">
+            <option value="FREE">FREE</option>
+            <option value="PRO" selected>PRO</option>
+            <option value="VIP">VIP</option>
+          </select>
+          <button class="btn btn-primary orange" onclick="addPreset(this)">TẠO PRESET</button>
+        </div>
+      </div>
+    </div>
+    <div class="bottom-nav">
+      <div class="nav-item" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
+      <div class="nav-item" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
+      <div class="nav-item" onclick="navTo('proxy', this)"><span class="ic">🌐</span>PROXY</div>
       <div class="nav-item active" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
       <div class="nav-item" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
     </div>
   </div>
 
-  <!-- BACKUP -->
+  <!-- ============ BACKUP ============ -->
   <div id="page-backup" class="page">
     <header><div class="logo-text">BACKUP</div></header>
     <div class="content-padded">
       <div class="nox-card">
         <h4 class="orbitron" style="color:var(--orange);font-size:13px;margin-bottom:12px">💾 QUẢN LÝ BACKUP</h4>
         <p style="font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:14px">
-          Dữ liệu được tự động backup mỗi giờ. Bạn có thể export toàn bộ ra file để lưu trữ lâu dài, hoặc import lại khi cần.
+          Server của bạn dùng SQLite với WAL mode. Export sẽ tải toàn bộ dữ liệu ra file JSON. Import sẽ GHI ĐÈ toàn bộ dữ liệu hiện tại.
         </p>
         <button class="btn btn-primary blue" onclick="exportBackup(this)" style="margin-bottom:10px">📤 EXPORT TOÀN BỘ</button>
-        <button class="btn btn-primary purple" onclick="document.getElementById('importFile').click()">📥 IMPORT TỪ FILE</button>
+        <button class="btn btn-primary purple" onclick="$('importFile').click()">📥 IMPORT TỪ FILE</button>
         <input type="file" id="importFile" accept=".json" style="display:none" onchange="importBackup(event)">
       </div>
-      <h4 class="orbitron" style="font-size:13px;margin-bottom:10px">📋 DANH SÁCH BACKUP</h4>
-      <div id="backupList"><div class="skeleton" style="height:70px"></div></div>
+
+      <div class="nox-card danger">
+        <h4 class="orbitron" style="color:var(--red);font-size:13px;margin-bottom:12px">⚠️ CẢNH BÁO</h4>
+        <div style="font-size:12px;color:var(--muted);line-height:1.8">
+          <div>• Import sẽ <b style="color:var(--red)">xóa toàn bộ dữ liệu hiện tại</b></div>
+          <div>• Hãy export trước khi import</div>
+          <div>• Backup không bao gồm: logs, telemetry</div>
+        </div>
+      </div>
     </div>
     <div class="bottom-nav">
       <div class="nav-item" onclick="navTo('dashboard', this)"><span class="ic">📊</span>DASH</div>
       <div class="nav-item" onclick="navTo('keys', this)"><span class="ic">🔑</span>KEYS</div>
-      <div class="nav-item" onclick="navTo('data', this)"><span class="ic">📦</span>DATA</div>
+      <div class="nav-item" onclick="navTo('proxy', this)"><span class="ic">🌐</span>PROXY</div>
       <div class="nav-item" onclick="navTo('tools', this)"><span class="ic">🛠️</span>TOOLS</div>
       <div class="nav-item active" onclick="navTo('backup', this)"><span class="ic">💾</span>BACKUP</div>
     </div>
@@ -357,24 +460,27 @@ select.form-input{cursor:pointer;appearance:none;
 
 <script>
 // ============================================================
-// ASTRA ADMIN v9 — FULL LOGIC
+// ASTRA ADMIN v10 — Khớp server AIMLOCKHEAD.js
 // ============================================================
 
-// ---------- CONSTANTS ----------
+// ⚠️ ĐỔI DÒNG NÀY NẾU SERVER DÙNG PREFIX KHÁC
+const ADMIN_PREFIX = '/admin';   // hoặc '/api/admin'
+
 const SERVER_URL = window.location.hostname.includes('github.io')
   ? 'https://astra-sever.onrender.com'
   : window.location.origin;
+
 const SESSION_TIMEOUT = 30 * 60 * 1000;
-const FORM_PREFIX = 'astra_form_v9_';
+const FORM_PREFIX = 'astra_v10_form_';
 
 let ADMIN_SECRET = '';
 let idleTimer = null;
-let currentFilter = 'all';
+let currentFilter = '';
 let allKeys = [];
 let lastGenKeys = [];
 
 const $ = id => document.getElementById(id);
-const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({
+const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[c]));
 
@@ -383,11 +489,10 @@ let _db = null;
 function openDB() {
   return new Promise((res, rej) => {
     if (_db) return res(_db);
-    const r = indexedDB.open('astra_v9', 1);
+    const r = indexedDB.open('astra_v10', 1);
     r.onupgradeneeded = e => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache', {keyPath:'key'});
-      if (!db.objectStoreNames.contains('logs')) db.createObjectStore('logs', {keyPath:'id', autoIncrement:true});
     };
     r.onsuccess = e => { _db = e.target.result; res(_db); };
     r.onerror = () => rej(r.error);
@@ -416,7 +521,11 @@ async function cacheGet(key) {
 }
 
 // ---------- FORM AUTOSAVE ----------
-const FORM_FIELDS = ['genCount','genPlan','genDays','dpGame','dpPlan','dpRollout','dpPayload','pxHost','pxPort','pxProto','pxUser','pxPass','killId'];
+const FORM_FIELDS = ['genCount','genPlan','genDays','genMaxChanges','genPrefix','genHardlock',
+  'pxHost','pxPort','pxProto','pxUser','pxPass','pxLabel','pxWeight','pxRequirePlan',
+  'toolKey','renewKey','renewDays','featDeviceId','featId','featEnabled','featListDeviceId',
+  'presetName','presetDesc','presetGame','presetMods','presetPlan'];
+
 function setupAutoSave() {
   FORM_FIELDS.forEach(id => {
     const el = $(id);
@@ -434,20 +543,21 @@ function resetForm(ids) {
     if (!el) return;
     if (id === 'genCount') el.value = 10;
     else if (id === 'genDays') el.value = 30;
-    else if (id === 'dpRollout') el.value = 100;
-    else if (id === 'dpPayload') el.value = '{"season":1,"features":[]}';
+    else if (id === 'genMaxChanges') el.value = 3;
+    else if (id === 'genPrefix') el.value = 'LIC';
+    else if (id === 'pxWeight') el.value = 1;
     else el.value = '';
     localStorage.setItem(FORM_PREFIX + id, el.value);
   });
-  toast('Đã làm mới form');
+  toast('Đã làm mới form', 'info');
 }
 
 // ---------- TOAST ----------
 function toast(msg, type = 'success') {
   const c = $('toastContainer');
   const el = document.createElement('div');
-  el.className = 'toast' + (type === 'error' ? ' error' : '');
-  const icon = type === 'error' ? '❌' : '✅';
+  el.className = 'toast' + (type === 'error' ? ' error' : type === 'info' ? ' info' : '');
+  const icon = type === 'error' ? '❌' : type === 'info' ? 'ℹ️' : '✅';
   el.innerHTML = `<span style="font-size:18px">${icon}</span><span style="flex:1">${escapeHtml(msg)}</span>`;
   c.appendChild(el);
   setTimeout(() => {
@@ -456,7 +566,7 @@ function toast(msg, type = 'success') {
   }, 3000);
 }
 
-// ---------- PROGRESS BAR ----------
+// ---------- PROGRESS ----------
 function showProgress(show) {
   $('topProgress').classList.toggle('active', show);
 }
@@ -494,7 +604,7 @@ function login() {
   const secret = $('adminSecret').value.trim();
   if (!secret) return toast('Nhập ADMIN_SECRET!', 'error');
   ADMIN_SECRET = secret;
-  localStorage.setItem('astra_v9_secret', ADMIN_SECRET);
+  localStorage.setItem('astra_v10_secret', ADMIN_SECRET);
   $('login').style.display = 'none';
   $('app').style.display = 'block';
   setupAutoSave();
@@ -504,7 +614,7 @@ function login() {
 }
 function logout(silent = false) {
   if (!silent && !confirm('Đăng xuất khỏi phiên admin?')) return;
-  localStorage.removeItem('astra_v9_secret');
+  localStorage.removeItem('astra_v10_secret');
   location.reload();
 }
 function resetIdleTimer() {
@@ -522,19 +632,25 @@ function resetIdleTimer() {
 async function apiFetch(path, body = {}) {
   if (!navigator.onLine) {
     const cached = await cacheGet(path);
-    if (cached) { toast('Offline — hiển thị cache', 'error'); return cached; }
+    if (cached) { toast('Offline — hiển thị cache', 'info'); return cached; }
     throw new Error('Mất mạng và không có cache');
   }
   showProgress(true);
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      const res = await fetch(`${SERVER_URL}/api/admin${path}`, {
+      const res = await fetch(`${SERVER_URL}${ADMIN_PREFIX}${path}`, {
         method: 'POST',
-        headers: {'Content-Type':'application/json','X-Admin-Secret': ADMIN_SECRET},
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Secret': ADMIN_SECRET
+        },
         body: JSON.stringify(body)
       });
-      if (res.status === 403) { logout(true); throw new Error('Sai secret'); }
+      if (res.status === 403) {
+        logout(true);
+        throw new Error('Sai ADMIN_SECRET hoặc hết phiên');
+      }
       const data = await res.json();
       if (!data.ok) throw new Error(data.msg || 'API Error');
       await cacheSet(path, data);
@@ -542,8 +658,8 @@ async function apiFetch(path, body = {}) {
       return data;
     } catch (e) {
       lastErr = e;
-      if (e.message.includes('403') || e.message.includes('Sai secret')) break;
-      await new Promise(r => setTimeout(r, 500 * Math.pow(2, i)));
+      if (e.message.includes('403') || e.message.includes('Sai ADMIN_SECRET')) break;
+      if (i < 2) await new Promise(r => setTimeout(r, 500 * Math.pow(2, i)));
     }
   }
   showProgress(false);
@@ -558,21 +674,62 @@ function navTo(page, el) {
   el.classList.add('active');
   if (page === 'dashboard') loadStats();
   if (page === 'keys') loadKeys();
-  if (page === 'data') loadDataPacks();
-  if (page === 'tools') { loadProxies(); loadKillSwitch(); }
-  if (page === 'backup') loadBackups();
+  if (page === 'proxy') loadProxies();
 }
 
-// ---------- STATS ----------
+// ============================================================
+// DASHBOARD
+// ============================================================
 async function loadStats() {
   try {
     const d = await apiFetch('/stats');
-    animateNumber('stTotal', d.total);
-    animateNumber('stActive', d.active);
-    animateNumber('stBound', d.bound);
-    animateNumber('stData', d.totalDataPacks || 0);
+    animateNumber('stTotal', d.total || 0);
+    animateNumber('stActive', d.active || 0);
+    animateNumber('stBound', d.bound || 0);
+    animateNumber('stUnused', d.unused || 0);
+    
+    $('stExpired').textContent = d.expired ?? '—';
+    $('stHardlock').textContent = d.hardLocked ?? '—';
+    $('stMatches').textContent = d.totalMatches ?? '—';
+    $('stReplays').textContent = d.totalReplays ?? '—';
+    $('stProxies').textContent = d.totalProxies ?? '—';
+    $('stProxiesEnabled').textContent = d.enabledProxies ?? '—';
+    $('stInjections').textContent = d.totalInjections ?? '—';
+    $('stCrashes').textContent = d.totalCrashes ?? '—';
+    $('stKills').textContent = d.activeKills ?? '—';
+    $('stDataPacks').textContent = d.totalDataPacks ?? '—';
+    $('stUptime').textContent = formatUptime(d.uptime || 0);
+    
+    // Plan stats
+    if (d.byPlan) {
+      const total = Object.values(d.byPlan).reduce((a,b) => a+b, 0) || 1;
+      $('planStats').innerHTML = Object.entries(d.byPlan).map(([plan, count]) => {
+        const pct = ((count / total) * 100).toFixed(1);
+        const color = plan === 'VIP' ? 'var(--purple)' : plan === 'PRO' ? 'var(--blue)' : 'var(--green)';
+        return `
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+              <span style="color:${color};font-weight:700">${plan}</span>
+              <span style="color:var(--muted)">${count} (${pct}%)</span>
+            </div>
+            <div style="height:6px;background:var(--panel3);border-radius:99px;overflow:hidden">
+              <div style="height:100%;width:${pct}%;background:${color};transition:width .5s"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
   } catch (e) { toast(e.message, 'error'); }
 }
+
+function formatUptime(sec) {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
 function animateNumber(id, target) {
   const el = $(id);
   if (!el) return;
@@ -586,14 +743,19 @@ function animateNumber(id, target) {
   requestAnimationFrame(step);
 }
 
-// ---------- KEYS ----------
+// ============================================================
+// KEYS
+// ============================================================
 async function genKeys(btn) {
   btnLoading(btn, true);
   try {
     const d = await apiFetch('/gen-keys', {
       count: parseInt($('genCount').value) || 10,
       plan: $('genPlan').value,
-      durationDays: parseInt($('genDays').value) || 30
+      durationDays: parseInt($('genDays').value) || 30,
+      hardLock: $('genHardlock').value === 'true',
+      maxChanges: parseInt($('genMaxChanges').value) || 3,
+      prefix: ($('genPrefix').value || 'LIC').toUpperCase()
     });
     lastGenKeys = d.keys;
     const box = $('genResult');
@@ -605,44 +767,59 @@ async function genKeys(btn) {
   } catch (e) { toast(e.message, 'error'); }
   btnLoading(btn, false);
 }
+
 function copyAllKeys() {
   if (!lastGenKeys.length) return;
   navigator.clipboard.writeText(lastGenKeys.join('\n'));
-  toast('Đã copy tất cả key');
+  toast(`Đã copy ${lastGenKeys.length} key`);
 }
+
 async function loadKeys() {
   try {
-    const d = await apiFetch('/list-keys', {limit: 500});
+    const d = await apiFetch('/list-keys', {
+      filter: currentFilter || undefined,
+      limit: 1000,
+      offset: 0
+    });
     allKeys = d.keys;
     renderKeys();
   } catch (e) {
     $('keyList').innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="msg">${escapeHtml(e.message)}</div></div>`;
   }
 }
+
 function renderKeys() {
   const q = ($('keySearch').value || '').toLowerCase().trim();
-  const now = Date.now();
   let list = allKeys.filter(k => {
-    if (q && !`${k.key} ${k.plan} ${k.bound?'bound':'unbound'}`.toLowerCase().includes(q)) return false;
-    if (currentFilter === 'active') return k.expiresAt && k.expiresAt > now;
-    if (currentFilter === 'bound') return k.bound;
-    if (currentFilter === 'expired') return !k.expiresAt || k.expiresAt < now;
+    if (q && !`${k.key} ${k.plan} ${k.deviceName || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
+  
   if (!list.length) {
     $('keyList').innerHTML = `<div class="empty-state"><div class="icon">🔑</div><div class="msg">Không có key nào</div></div>`;
     return;
   }
+  
   $('keyList').innerHTML = list.map(k => {
-    const planCls = k.plan.toLowerCase();
-    const daysLeft = k.expiresAt ? Math.ceil((k.expiresAt - now) / 86400000) : 0;
-    const dayBadge = daysLeft > 0 ? `<span class="badge ${daysLeft < 3 ? 'warn' : 'on'}">${daysLeft} ngày</span>` : `<span class="badge off">Hết hạn</span>`;
+    const planCls = (k.plan || 'free').toLowerCase();
+    const daysLeft = k.remainDays ?? (k.expiresAt ? Math.ceil((new Date(k.expiresAt).getTime() - Date.now()) / 86400000) : 0);
+    const dayBadge = daysLeft > 0 
+      ? `<span class="badge ${daysLeft < 3 ? 'warn' : 'on'}">${daysLeft} ngày</span>` 
+      : `<span class="badge off">Hết hạn</span>`;
+    
+    const lockBadge = k.hardLock ? `<span class="badge off">🔒 Lock</span>` : '';
+    
     const deviceHtml = k.bound ? `
       <div class="device-info">
         <div>📱 <b>Thiết bị:</b> ${escapeHtml(k.deviceName || 'N/A')}</div>
-        <div>💳 <b>ICCID:</b> ${escapeHtml(k.iccidMasked || 'N/A')}</div>
-        <button class="btn btn-sm" style="background:var(--orange);color:#fff;margin-top:6px" onclick="unbindKey('${escapeHtml(k.key)}')">Hủy Bind</button>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px">ID: ${escapeHtml(k.deviceId || '')}</div>
+        <div style="font-size:11px;margin-top:4px">🔄 Đã đổi: ${k.changeCount || 0}/${k.maxChanges || 0} lần</div>
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" style="background:var(--orange);color:#fff;padding:5px 10px" onclick="quickUnbind('${escapeHtml(k.key)}')">Unbind</button>
+          <button class="btn btn-sm" style="background:${k.hardLock ? 'var(--green)' : 'var(--red)'};color:#fff;padding:5px 10px" onclick="quickHardlock('${escapeHtml(k.key)}', ${!k.hardLock})">${k.hardLock ? '🔓 Bỏ Lock' : '🔒 Lock'}</button>
+        </div>
       </div>` : '';
+    
     return `
     <div class="list-item">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;width:100%">
@@ -653,6 +830,7 @@ function renderKeys() {
             <span class="badge ${planCls}">${k.plan}</span>
             <span class="badge ${k.bound ? 'on' : 'off'}">${k.bound ? 'Đã bind' : 'Chưa bind'}</span>
             ${dayBadge}
+            ${lockBadge}
           </div>
         </div>
         <button class="btn btn-sm" style="background:var(--red);color:#fff" onclick="deleteKey('${escapeHtml(k.key)}')">Xóa</button>
@@ -661,110 +839,216 @@ function renderKeys() {
     </div>`;
   }).join('');
 }
+
 let _searchTimer;
 function debouncedSearchKeys() {
   clearTimeout(_searchTimer);
   _searchTimer = setTimeout(renderKeys, 300);
 }
+
 function setKeyFilter(f, el) {
   currentFilter = f;
   document.querySelectorAll('.filter-pills .pill').forEach(p => p.classList.remove('active'));
   el.classList.add('active');
-  renderKeys();
-}
-function copyText(t) {
-  navigator.clipboard.writeText(t);
-  toast('Đã copy: ' + t.slice(0, 20) + '...');
-}
-async function deleteKey(key) {
-  if (!confirm(`Xóa key ${key}?`)) return;
-  try { await apiFetch('/delete-keys', {keys: [key]}); toast('Đã xóa'); loadKeys(); }
-  catch (e) { toast(e.message, 'error'); }
-}
-async function unbindKey(key) {
-  if (!confirm(`Hủy bind key ${key}?`)) return;
-  try { await apiFetch('/unbind', {key}); toast('Đã hủy bind'); loadKeys(); }
-  catch (e) { toast(e.message, 'error'); }
+  loadKeys();
 }
 
-// ---------- DATA PACKS ----------
-async function addDataPack(btn) {
-  let payload;
-  try { payload = JSON.parse($('dpPayload').value); }
-  catch { return toast('JSON không hợp lệ!', 'error'); }
+function copyText(t) {
+  navigator.clipboard.writeText(t);
+  toast('Đã copy: ' + t.slice(0, 20) + '...', 'info');
+}
+
+async function deleteKey(key) {
+  if (!confirm(`Xóa key ${key}?`)) return;
+  try {
+    await apiFetch('/delete-keys', {keys: [key]});
+    toast('Đã xóa');
+    loadKeys();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function quickUnbind(key) {
+  if (!confirm(`Hủy bind key ${key}?`)) return;
+  try {
+    await apiFetch('/unbind', {key});
+    toast('Đã hủy bind');
+    loadKeys();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function quickHardlock(key, hardLock) {
+  if (!confirm(`${hardLock ? 'Bật' : 'Tắt'} hard lock cho ${key}?`)) return;
+  try {
+    await apiFetch('/set-hardlock', {key, hardLock});
+    toast(`Đã ${hardLock ? 'bật' : 'tắt'} khóa cứng`);
+    loadKeys();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ============================================================
+// KEY TOOLS (trong TAB)
+// ============================================================
+async function toolAction(action) {
+  const key = ($('toolKey').value || '').trim().toUpperCase();
+  if (!key) return toast('Nhập key trước!', 'error');
+  
+  try {
+    if (action === 'unbind') {
+      await apiFetch('/unbind', {key});
+      toast('Đã unbind');
+    } else if (action === 'hardlock-on') {
+      await apiFetch('/set-hardlock', {key, hardLock: true});
+      toast('Đã bật hard lock');
+    } else if (action === 'hardlock-off') {
+      await apiFetch('/set-hardlock', {key, hardLock: false});
+      toast('Đã tắt hard lock');
+    } else if (action === 'reset-changes') {
+      await apiFetch('/reset-changes', {key});
+      toast('Đã reset số lần đổi');
+    }
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function renewKey(btn) {
+  const key = ($('renewKey').value || '').trim().toUpperCase();
+  const days = parseInt($('renewDays').value) || 30;
+  if (!key) return toast('Nhập key trước!', 'error');
+  
   btnLoading(btn, true);
   try {
-    await apiFetch('/game-data/add', {
-      game: $('dpGame').value,
-      minPlan: $('dpPlan').value,
-      rolloutPercent: parseInt($('dpRollout').value) || 100,
-      payload
-    });
-    toast('Đã tạo Data Pack');
-    loadDataPacks();
+    const d = await apiFetch('/renew', {key, addDays: days});
+    toast(`Đã cộng ${days} ngày. Hết hạn mới: ${new Date(d.expiresAt).toLocaleString('vi-VN')}`);
   } catch (e) { toast(e.message, 'error'); }
   btnLoading(btn, false);
 }
-async function loadDataPacks() {
+
+async function showKeyHistory() {
+  const key = ($('toolKey').value || '').trim().toUpperCase();
+  if (!key) return toast('Nhập key trước!', 'error');
+  
   try {
-    const d = await apiFetch('/game-data/list', {game: $('dpGame').value, limit: 20});
-    if (!d.packs.length) {
-      $('dataList').innerHTML = `<div class="empty-state"><div class="icon">📦</div><div class="msg">Chưa có pack nào</div></div>`;
+    const d = await apiFetch('/key-history', {key});
+    const box = $('historyBox');
+    box.style.display = 'block';
+    
+    if (!d.history.length) {
+      $('historyList').innerHTML = '<p style="text-align:center;color:var(--muted);padding:20px">Chưa có lịch sử</p>';
       return;
     }
-    $('dataList').innerHTML = d.packs.map(p => `
-      <div class="list-item">
+    
+    $('historyList').innerHTML = d.history.map(h => `
+      <div class="list-item" style="padding:10px">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <div>
-            <div class="mono" style="font-size:13px;font-weight:700;color:var(--blue)">v${p.version} — ${p.minPlan}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:4px">
-              ${(p.payloadSize/1024).toFixed(1)}KB | Rollout: ${p.rolloutPercent}%
-            </div>
-          </div>
-          <div style="display:flex;gap:6px">
-            <button class="btn btn-sm" style="background:${p.enabled ? 'var(--green)' : 'var(--red)'};color:#fff"
-              onclick="toggleDataPack('${p.id}', ${!p.enabled})">${p.enabled ? 'ON' : 'OFF'}</button>
-            <button class="btn btn-sm" style="background:var(--red);color:#fff"
-              onclick="deleteDataPack('${p.id}')">Xóa</button>
-          </div>
+          <span class="badge on">${escapeHtml(h.action)}</span>
+          <span style="font-size:11px;color:var(--muted)">${new Date(h.at).toLocaleString('vi-VN')}</span>
         </div>
-      </div>`).join('');
+        ${h.data ? `<pre class="mono" style="font-size:10px;color:var(--muted);margin-top:6px;overflow-x:auto">${escapeHtml(JSON.stringify(h.data, null, 2))}</pre>` : ''}
+      </div>
+    `).join('');
   } catch (e) { toast(e.message, 'error'); }
 }
-async function toggleDataPack(id, enabled) {
-  try { await apiFetch('/game-data/toggle', {id, enabled}); loadDataPacks(); }
-  catch (e) { toast(e.message, 'error'); }
-}
-async function deleteDataPack(id) {
-  if (!confirm('Xóa pack?')) return;
-  try { await apiFetch('/game-data/delete', {id}); toast('Đã xóa'); loadDataPacks(); }
-  catch (e) { toast(e.message, 'error'); }
+
+// ============================================================
+// FEATURE TAB
+// ============================================================
+async function setFeature(btn) {
+  const deviceId = ($('featDeviceId').value || '').trim();
+  const featureId = ($('featId').value || '').trim();
+  const enabled = $('featEnabled').value === 'true';
+  
+  if (!deviceId || !featureId) return toast('Nhập đủ Device ID và Feature ID', 'error');
+  
+  btnLoading(btn, true);
+  try {
+    await apiFetch('/feature-set', {deviceId, featureId, enabled});
+    toast(`Đã ${enabled ? 'bật' : 'tắt'} ${featureId}`);
+  } catch (e) { toast(e.message, 'error'); }
+  btnLoading(btn, false);
 }
 
-// ---------- PROXY ----------
+async function listFeatures(btn) {
+  const deviceId = ($('featListDeviceId').value || '').trim();
+  if (!deviceId) return toast('Nhập Device ID', 'error');
+  
+  btnLoading(btn, true);
+  try {
+    const d = await apiFetch('/feature-list', {deviceId});
+    if (!d.features.length) {
+      $('featListResult').innerHTML = '<p style="text-align:center;color:var(--muted);padding:20px">Chưa có feature nào</p>';
+      return;
+    }
+    $('featListResult').innerHTML = d.features.map(f => `
+      <div class="list-item" style="padding:10px;flex-direction:row;justify-content:space-between;align-items:center">
+        <div>
+          <div class="mono" style="font-size:12px;color:var(--blue)">${escapeHtml(f.featureId)}</div>
+          ${f.config ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">${escapeHtml(JSON.stringify(f.config))}</div>` : ''}
+        </div>
+        <span class="badge ${f.enabled ? 'on' : 'off'}">${f.enabled ? 'ON' : 'OFF'}</span>
+      </div>
+    `).join('');
+  } catch (e) { toast(e.message, 'error'); }
+  btnLoading(btn, false);
+}
+
+// ============================================================
+// PRESET TAB
+// ============================================================
+async function addPreset(btn) {
+  let mods;
+  try { mods = JSON.parse($('presetMods').value); }
+  catch { return toast('JSON mods không hợp lệ!', 'error'); }
+  
+  btnLoading(btn, true);
+  try {
+    const d = await apiFetch('/preset/add', {
+      name: $('presetName').value,
+      description: $('presetDesc').value || undefined,
+      game: $('presetGame').value,
+      mods,
+      requirePlan: $('presetPlan').value
+    });
+    toast(`Đã tạo preset: ${d.id || ''}`);
+    resetForm(['presetName','presetDesc']);
+  } catch (e) { toast(e.message, 'error'); }
+  btnLoading(btn, false);
+}
+
+// ============================================================
+// PROXY
+// ============================================================
 async function loadProxies() {
   try {
-    const d = await apiFetch('/proxy/list');
+    const d = await apiFetch('/proxy/list', {});
     if (!d.proxies.length) {
       $('proxyList').innerHTML = `<div class="empty-state"><div class="icon">🌐</div><div class="msg">Chưa có proxy</div></div>`;
       return;
     }
     $('proxyList').innerHTML = d.proxies.map(p => {
       const color = p.health === 'ok' ? 'var(--green)' : p.health === 'fail' ? 'var(--red)' : 'var(--muted)';
+      const planColor = p.requirePlan === 'VIP' ? 'var(--purple)' : p.requirePlan === 'PRO' ? 'var(--blue)' : 'var(--green)';
       return `
-      <div class="list-item" style="flex-direction:row;align-items:center;justify-content:space-between">
-        <div>
-          <div class="mono" style="font-size:12px;color:var(--blue)">${p.protocol.toUpperCase()}://${escapeHtml(p.host)}:${p.port}</div>
-          <div style="font-size:11px;color:${color};margin-top:4px">${p.health.toUpperCase()} ${p.latencyMs ? '· ' + p.latencyMs + 'ms' : ''}</div>
+      <div class="list-item">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div style="flex:1;min-width:0">
+            <div class="mono" style="font-size:12px;color:var(--blue);word-break:break-all">${escapeHtml(p.protocol.toUpperCase())}://${escapeHtml(p.host)}:${p.port}</div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+              <span class="badge" style="background:${planColor}22;color:${planColor}">${p.requirePlan}</span>
+              <span class="badge" style="background:${color}22;color:${color}">${p.health.toUpperCase()} ${p.latencyMs ? '· '+p.latencyMs+'ms' : ''}</span>
+              <span class="badge ${p.enabled ? 'on' : 'off'}">${p.enabled ? 'ON' : 'OFF'}</span>
+            </div>
+            <div style="font-size:10px;color:var(--muted);margin-top:4px">✅ ${p.successCount} · ❌ ${p.failCount} · Weight: ${p.weight}</div>
+          </div>
         </div>
-        <div style="display:flex;gap:6px">
-          <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="testProxy('${p.id}')">Test</button>
-          <button class="btn btn-sm" style="background:var(--red);color:#fff" onclick="deleteProxy('${p.id}')">Xóa</button>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <button class="btn btn-sm" style="background:var(--green);color:#fff;flex:1" onclick="testProxy('${p.id}')">Test</button>
+          <button class="btn btn-sm" style="background:var(--orange);color:#fff;flex:1" onclick="toggleProxy('${p.id}', ${!p.enabled})">${p.enabled ? 'Tắt' : 'Bật'}</button>
+          <button class="btn btn-sm" style="background:var(--red);color:#fff;flex:1" onclick="deleteProxy('${p.id}')">Xóa</button>
         </div>
       </div>`;
     }).join('');
   } catch (e) { toast(e.message, 'error'); }
 }
+
 async function addProxy(btn) {
   btnLoading(btn, true);
   try {
@@ -773,76 +1057,64 @@ async function addProxy(btn) {
       host: $('pxHost').value,
       port: parseInt($('pxPort').value),
       username: $('pxUser').value || undefined,
-      password: $('pxPass').value || undefined
+      password: $('pxPass').value || undefined,
+      label: $('pxLabel').value || undefined,
+      weight: parseInt($('pxWeight').value) || 1,
+      enabled: true,
+      requirePlan: $('pxRequirePlan').value
     });
     toast('Đã thêm proxy');
-    resetForm(['pxHost','pxPort','pxUser','pxPass']);
+    resetForm(['pxHost','pxPort','pxUser','pxPass','pxLabel']);
     loadProxies();
   } catch (e) { toast(e.message, 'error'); }
   btnLoading(btn, false);
 }
+
 async function testProxy(id) {
-  toast('Đang test...');
+  toast('Đang test...', 'info');
   try {
     const d = await apiFetch('/proxy/test', {id});
     toast(d.ok ? `OK (${d.latencyMs}ms)` : 'Lỗi: ' + (d.err || 'timeout'), d.ok ? 'success' : 'error');
     loadProxies();
   } catch (e) { toast(e.message, 'error'); }
 }
-async function deleteProxy(id) {
-  if (!confirm('Xóa proxy?')) return;
-  try { await apiFetch('/proxy/delete', {id}); toast('Đã xóa'); loadProxies(); }
-  catch (e) { toast(e.message, 'error'); }
+
+async function toggleProxy(id, enabled) {
+  try {
+    await apiFetch('/proxy/update', {id, enabled});
+    toast(`Đã ${enabled ? 'bật' : 'tắt'} proxy`);
+    loadProxies();
+  } catch (e) { toast(e.message, 'error'); }
 }
 
-// ---------- KILL SWITCH ----------
-async function killSwitchOn(btn) {
-  const id = $('killId').value.trim();
-  if (!id) return toast('Nhập tên mod!', 'error');
+async function deleteProxy(id) {
+  if (!confirm('Xóa proxy này?')) return;
+  try {
+    await apiFetch('/proxy/delete', {id});
+    toast('Đã xóa');
+    loadProxies();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function checkAllProxies(btn) {
   btnLoading(btn, true);
   try {
-    await apiFetch('/killswitch/on', {id, reason: 'Admin kích hoạt'});
-    toast(`Đã tắt mod ${id}`);
-    $('killId').value = '';
-    loadKillSwitch();
+    const d = await apiFetch('/proxy/check-all', {});
+    const ok = d.results.filter(r => r.ok).length;
+    toast(`Đã test ${d.total} proxy: ${ok} OK, ${d.total - ok} lỗi`);
+    loadProxies();
   } catch (e) { toast(e.message, 'error'); }
   btnLoading(btn, false);
 }
-async function loadKillSwitch() {
-  try {
-    const d = await apiFetch('/killswitch/list');
-    if (!d.list.length) {
-      $('killList').innerHTML = `<div class="empty-state" style="padding:20px"><div class="msg">Không có mod nào bị tắt</div></div>`;
-      return;
-    }
-    $('killList').innerHTML = d.list.map(k => `
-      <div class="list-item" style="flex-direction:row;align-items:center;justify-content:space-between">
-        <div>
-          <div class="mono" style="font-size:13px;font-weight:700;color:var(--red)">${escapeHtml(k.id)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:4px">${escapeHtml(k.reason || '')}</div>
-        </div>
-        <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="killSwitchOff('${escapeHtml(k.id)}')">Bật lại</button>
-      </div>
-    `).join('');
-  } catch (e) { toast(e.message, 'error'); }
-}
-async function killSwitchOff(id) {
-  try { await apiFetch('/killswitch/off', {id}); toast('Đã bật lại'); loadKillSwitch(); }
-  catch (e) { toast(e.message, 'error'); }
-}
 
-// ---------- BACKUP ----------
-function openBackupPanel() {
-  const navItems = document.querySelectorAll('.nav-item');
-  // find backup nav
-  const bkNav = Array.from(navItems).find(n => n.textContent.includes('BACKUP'));
-  if (bkNav) navTo('backup', bkNav);
-}
+// ============================================================
+// BACKUP
+// ============================================================
 async function exportBackup(btn) {
   btnLoading(btn, true);
   try {
-    const d = await apiFetch('/backup/export');
-    const blob = new Blob([JSON.stringify(d.backup, null, 2)], {type:'application/json'});
+    const d = await apiFetch('/backup', {});
+    const blob = new Blob([JSON.stringify(d.backup, null, 2)], {type: 'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -853,43 +1125,40 @@ async function exportBackup(btn) {
   } catch (e) { toast(e.message, 'error'); }
   btnLoading(btn, false);
 }
+
 async function importBackup(ev) {
   const file = ev.target.files[0];
   if (!file) return;
-  if (!confirm('Import sẽ GHI ĐÈ dữ liệu hiện tại. Tiếp tục?')) { ev.target.value = ''; return; }
+  if (!confirm('⚠️ Import sẽ GHI ĐÈ toàn bộ dữ liệu hiện tại!\n\nBạn có chắc chắn?')) {
+    ev.target.value = '';
+    return;
+  }
   try {
     const text = await file.text();
     const backup = JSON.parse(text);
-    const d = await apiFetch('/backup/import', {backup});
-    toast(`Đã phục hồi ${d.restored} bộ dữ liệu`);
-    loadBackups();
+    const d = await apiFetch('/restore', {backup});
+    toast('Đã phục hồi dữ liệu thành công');
   } catch (e) { toast('Import lỗi: ' + e.message, 'error'); }
   ev.target.value = '';
 }
-async function loadBackups() {
-  try {
-    const d = await apiFetch('/backup/list');
-    if (!d.list.length) {
-      $('backupList').innerHTML = `<div class="empty-state"><div class="icon">💾</div><div class="msg">Chưa có backup nào</div></div>`;
-      return;
-    }
-    $('backupList').innerHTML = d.list.slice(0, 20).map(b => {
-      const date = new Date(b.time).toLocaleString('vi-VN');
-      const kb = (b.size / 1024).toFixed(1);
-      return `
-      <div class="list-item" style="flex-direction:row;align-items:center;justify-content:space-between">
-        <div>
-          <div class="mono" style="font-size:12px;color:var(--blue)">${escapeHtml(b.name)}</div>
-          <div style="font-size:11px;color:var(--muted);margin-top:4px">${date} · ${kb}KB</div>
-        </div>
-      </div>`;
-    }).join('');
-  } catch (e) { toast(e.message, 'error'); }
+
+// ============================================================
+// TOOLS TAB SWITCH
+// ============================================================
+function switchToolsTab(tab, el) {
+  document.querySelectorAll('#page-tools .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['key','feature','preset'].forEach(t => {
+    const el = $(`toolsTab-${t}`);
+    if (el) el.style.display = t === tab ? 'block' : 'none';
+  });
 }
 
-// ---------- BOOT ----------
+// ============================================================
+// BOOT
+// ============================================================
 window.addEventListener('load', () => {
-  const saved = localStorage.getItem('astra_v9_secret');
+  const saved = localStorage.getItem('astra_v10_secret');
   if (saved) {
     ADMIN_SECRET = saved;
     $('login').style.display = 'none';
@@ -900,7 +1169,7 @@ window.addEventListener('load', () => {
   }
 });
 window.addEventListener('online', () => toast('Đã có mạng', 'success'));
-window.addEventListener('offline', () => toast('Mất mạng — chế độ offline', 'error'));
+window.addEventListener('offline', () => toast('Mất mạng — chế độ offline', 'info'));
 </script>
 </body>
 </html>
