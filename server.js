@@ -2231,5 +2231,106 @@ process.on('SIGINT',  () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('uncaughtException',  e => logErr('uncaught', { err: e.stack }));
 process.on('unhandledRejection', e => logErr('unhandledRejection', { err: String(e) }));
+/* ============================================================
+ * ADMIN EXTRA ROUTES — Bổ sung API cho admin.html
+ * ============================================================ */
+
+// ---------- GAME DATA ADMIN ----------
+admin.post('/game-data/list', (req, res) => {
+  try {
+    const { game, limit = 20 } = req.body;
+    const rows = db.prepare(`SELECT * FROM game_data_packs
+      WHERE game = ? ORDER BY version DESC LIMIT ?`).all(game, limit);
+    res.json({ ok: true, packs: rows.map(r => ({
+      id: r.id, game: r.game, version: r.version, channel: r.channel,
+      minPlan: r.min_plan, enabled: !!r.enabled,
+      rolloutPercent: r.rollout_percent, notes: r.notes,
+      payloadSize: r.payload.length, createdAt: r.created_at,
+      valid: verifyDataPack(r)
+    })) });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+admin.post('/game-data/add', (req, res) => {
+  try {
+    const { game, channel = 'stable', payload, minPlan = 'FREE',
+            enabled = true, rolloutPercent = 100, notes } = req.body;
+    if (!GAMES[game]) return res.json({ ok: false, msg: 'Game không tồn tại' });
+
+    const id = 'GDP-' + crypto.randomBytes(6).toString('hex');
+    const maxV = db.prepare(`SELECT MAX(version) v FROM game_data_packs
+      WHERE game = ? AND channel = ?`).get(game, channel).v || 0;
+    const version = maxV + 1;
+    const payloadStr = JSON.stringify(payload);
+    const signature = signDataPack(id, game, version, payloadStr);
+
+    db.prepare(`INSERT INTO game_data_packs
+      (id, game, version, channel, payload, signature, min_plan, enabled, rollout_percent, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, game, version, channel, payloadStr, signature, minPlan,
+           enabled ? 1 : 0, rolloutPercent, notes || null, Date.now());
+
+    auditLog('GAME_DATA_ADD', { ip: req.ip, id, game, version });
+    res.json({ ok: true, id, version });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+admin.post('/game-data/toggle', (req, res) => {
+  try {
+    db.prepare('UPDATE game_data_packs SET enabled = ? WHERE id = ?')
+      .run(req.body.enabled ? 1 : 0, req.body.id);
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+admin.post('/game-data/delete', (req, res) => {
+  try {
+    db.prepare('DELETE FROM game_data_packs WHERE id = ?').run(req.body.id);
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+// ---------- KILL SWITCH ADMIN ----------
+admin.post('/killswitch/list', (req, res) => {
+  try {
+    const rows = db.prepare('SELECT * FROM kill_switch WHERE enabled = 1').all();
+    res.json({ ok: true, list: rows.map(r => ({
+      id: r.id, reason: r.reason, since: r.created_at
+    })) });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+admin.post('/killswitch/on', (req, res) => {
+  try {
+    const { id, reason } = req.body;
+    if (!id) return res.json({ ok: false, msg: 'Thiếu id' });
+    db.prepare(`INSERT INTO kill_switch (id, reason, enabled, created_at)
+      VALUES (?, ?, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET reason = excluded.reason, enabled = 1, created_at = excluded.created_at`)
+      .run(id, reason || 'Admin kích hoạt', Date.now());
+    auditLog('KILLSWITCH_ON', { ip: req.ip, id });
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+admin.post('/killswitch/off', (req, res) => {
+  try {
+    db.prepare('UPDATE kill_switch SET enabled = 0 WHERE id = ?').run(req.body.id);
+    auditLog('KILLSWITCH_OFF', { ip: req.ip, id: req.body.id });
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
+
+// ---------- BACKUP LIST ----------
+admin.post('/backup/list', (req, res) => {
+  try {
+    if (!fs.existsSync(BACKUP_DIR)) return res.json({ ok: true, list: [] });
+    const list = fs.readdirSync(BACKUP_DIR).map(f => {
+      const st = fs.statSync(path.join(BACKUP_DIR, f));
+      return { name: f, size: st.size, time: st.mtimeMs };
+    }).sort((a, b) => b.time - a.time);
+    res.json({ ok: true, list });
+  } catch (e) { res.json({ ok: false, msg: e.message }); }
+});
 
 module.exports = app;
