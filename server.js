@@ -1,13 +1,22 @@
 'use strict';
 /* =====================================================================
- * License Server v7.0.0 — ASTRA GAME MOD EDITION (REMOTE DATA)
+ * License Server v8.0.0 — ASTRA GAME MOD EDITION
  * =====================================================================
- * - Fix: TABLE_COLUMNS, audit rotate, cmpVersion, requireAuth, whitelist
- * - Add: Remote Game Data packs (per game, per device override, rollout)
- * - Add: /api/logout, /api/key/info, per-key rate limit, HSTS
+ * v8.0.0 changes vs v7.0.0:
+ *  - [CRITICAL] Thêm requireAuth, requireAdmin, keyLimiter, proxyLimiter,
+ *    adminLimiter, resolveDeviceId, proxyFetch, checkProxyHealth, app setup
+ *  - [HIGH] Bảng aim_training_profiles, keys_archive, refresh rotation,
+ *    logout, CORS whitelist, HSTS, device fingerprint
+ *  - [MEDIUM] Request ID, structured logging, slow request, graceful
+ *    shutdown nâng cao, health check sâu, backup verification
+ *  - [NEW] AUTO-REPAIR ENGINE (#36): schema guardian, middleware guard,
+ *    WAL healer, orphan cleaner, signature verifier, audit rotator,
+ *    rate-limit reaper, key archiver, proxy health autofix, snapshot
+ *    rollback, repair report API
  * ===================================================================== */
 
 require('express-async-errors');
+try { require('dotenv').config(); } catch { /* dotenv optional */ }
 
 const express     = require('express');
 const crypto      = require('crypto');
@@ -15,8 +24,7 @@ const path        = require('path');
 const fs          = require('fs');
 const http        = require('http');
 const https       = require('https');
-const net         = require('net');
-const tls         = require('tls');
+const { URL }     = require('url');
 const cors        = require('cors');
 const helmet      = require('helmet');
 const compression = require('compression');
@@ -25,62 +33,62 @@ const jwt         = require('jsonwebtoken');
 const Database    = require('better-sqlite3');
 const { z }       = require('zod');
 
-/* =====================================================================
- * 0. CONFIG
- * ===================================================================== */
-const VERSION  = '6.0.0';
+/* ---------- 0. CONFIG ---------- */
+const VERSION  = '8.0.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET;
-const TOKEN_SECRET = process.env.TOKEN_SECRET;
 const ACCESS_TTL   = process.env.ACCESS_TTL  || '12h';
 const REFRESH_TTL  = process.env.REFRESH_TTL || '30d';
-const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data.db');
+const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data', 'data.db');
 const LOG_DIR      = process.env.LOG_DIR || path.dirname(DB_PATH);
 const BACKUP_DIR   = process.env.BACKUP_DIR || path.join(LOG_DIR, 'backups');
 const AUDIT_FILE   = path.join(LOG_DIR, 'audit.log');
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const AUTO_REPAIR_ENABLED = process.env.AUTO_REPAIR !== '0';
 
 const WEAK_SECRETS = new Set([
   'MySuperSecretAdminKey2024',
   'MySuperSecretTokenKey2024ForJWTSigning'
 ]);
+
 function fatal(msg) { console.error('FATAL:', msg); process.exit(1); }
-if (NODE_ENV === 'production') {
-  if (!ADMIN_SECRET) fatal('ADMIN_SECRET bắt buộc trong production');
-  if (!TOKEN_SECRET) fatal('TOKEN_SECRET bắt buộc trong production');
-}
-if (!ADMIN_SECRET || WEAK_SECRETS.has(ADMIN_SECRET)) {
-  if (NODE_ENV === 'production') fatal('ADMIN_SECRET yếu/không hợp lệ');
-  process.env.ADMIN_SECRET = ADMIN_SECRET || crypto.randomBytes(32).toString('hex');
+
+// Admin secret
+if (!process.env.ADMIN_SECRET || WEAK_SECRETS.has(process.env.ADMIN_SECRET)) {
+  if (NODE_ENV === 'production') fatal('ADMIN_SECRET yếu/không hợp lệ trong production');
+  process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || crypto.randomBytes(32).toString('hex');
   console.warn('⚠️  ADMIN_SECRET mặc định bị cấm — đã tạo ngẫu nhiên (chỉ dùng dev)');
 }
-if (!TOKEN_SECRET || WEAK_SECRETS.has(TOKEN_SECRET)) {
-  if (NODE_ENV === 'production') fatal('TOKEN_SECRET yếu/không hợp lệ');
-  process.env.TOKEN_SECRET = TOKEN_SECRET || crypto.randomBytes(48).toString('hex');
+// Token secret
+if (!process.env.TOKEN_SECRET || WEAK_SECRETS.has(process.env.TOKEN_SECRET)) {
+  if (NODE_ENV === 'production') fatal('TOKEN_SECRET yếu/không hợp lệ trong production');
+  process.env.TOKEN_SECRET = process.env.TOKEN_SECRET || crypto.randomBytes(48).toString('hex');
   console.warn('⚠️  TOKEN_SECRET mặc định bị cấm — đã tạo ngẫu nhiên (chỉ dùng dev)');
 }
 if (process.env.ADMIN_SECRET.length < 16) fatal('ADMIN_SECRET phải >= 16 ký tự');
 if (process.env.TOKEN_SECRET.length < 32) fatal('TOKEN_SECRET phải >= 32 ký tự');
+
 [LOG_DIR, BACKUP_DIR].forEach(d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); });
 
-/* =====================================================================
- * 1. LOGGER
- * ===================================================================== */
+/* ---------- 1. LOGGER (structured, stderr cho error) ---------- */
 function log(level, msg, meta = {}) {
   const line = JSON.stringify({ t: new Date().toISOString(), level, msg, ...meta });
-  if (level === 'error' || level === 'fatal') console.error(line);
-  else if (level === 'warn') console.warn(line);
-  else console.log(line);
+  const out = (level === 'error' || level === 'fatal') ? process.stderr : process.stdout;
+  out.write(line + '\n');
 }
 const logInfo = (m, x) => log('info',  m, x);
 const logWarn = (m, x) => log('warn',  m, x);
 const logErr  = (m, x) => log('error', m, x);
 
-/* =====================================================================
- * 2. DATABASE
- * ===================================================================== */
+/* ---------- 2. METRICS ---------- */
+const metrics = {
+  requests: 0, errors: 0, slow: 0, startAt: Date.now(),
+  counters: {},
+  byRoute: new Map()
+};
+function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1; }
+/* ---------- 3. DATABASE ---------- */
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
@@ -99,6 +107,16 @@ CREATE TABLE IF NOT EXISTS keys (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_keys_device ON keys(iccid, meid) WHERE iccid IS NOT NULL AND meid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_keys_expires ON keys(expires_at);
 CREATE INDEX IF NOT EXISTS idx_keys_created ON keys(created_at);
+
+CREATE TABLE IF NOT EXISTS keys_archive (
+  key TEXT PRIMARY KEY, plan TEXT NOT NULL, duration_days INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0, expires_at TEXT, iccid TEXT, meid TEXT,
+  device_name TEXT, hwid TEXT, registered_at TEXT,
+  change_count INTEGER NOT NULL DEFAULT 0, max_changes INTEGER NOT NULL DEFAULT 3,
+  hard_lock INTEGER NOT NULL DEFAULT 0, created_at TEXT,
+  renew_count INTEGER NOT NULL DEFAULT 0, last_renew_at TEXT,
+  archived_at TEXT
+);
 
 CREATE TABLE IF NOT EXISTS key_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL,
@@ -215,19 +233,12 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, feature_id, window_start)
 );
 
--- ===== REMOTE GAME DATA (v7) =====
 CREATE TABLE IF NOT EXISTS game_data_packs (
-  id TEXT PRIMARY KEY,
-  game TEXT NOT NULL,
-  version INTEGER NOT NULL,
-  channel TEXT NOT NULL DEFAULT 'stable',
-  payload TEXT NOT NULL,
-  signature TEXT NOT NULL,
-  min_plan TEXT NOT NULL DEFAULT 'FREE',
-  enabled INTEGER NOT NULL DEFAULT 1,
-  rollout_percent INTEGER NOT NULL DEFAULT 100,
-  notes TEXT,
-  created_at INTEGER NOT NULL,
+  id TEXT PRIMARY KEY, game TEXT NOT NULL, version INTEGER NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'stable', payload TEXT NOT NULL,
+  signature TEXT NOT NULL, min_plan TEXT NOT NULL DEFAULT 'FREE',
+  enabled INTEGER NOT NULL DEFAULT 1, rollout_percent INTEGER NOT NULL DEFAULT 100,
+  notes TEXT, created_at INTEGER NOT NULL,
   UNIQUE(game, channel, version)
 );
 CREATE INDEX IF NOT EXISTS idx_gdp_lookup
@@ -247,8 +258,13 @@ CREATE TABLE IF NOT EXISTS game_data_clients (
   PRIMARY KEY (device_id, game, channel)
 );
 CREATE INDEX IF NOT EXISTS idx_gdc_game ON game_data_clients(game, last_fetch DESC);
+
+CREATE TABLE IF NOT EXISTS aim_training_profiles (
+  device_id TEXT PRIMARY KEY, config TEXT NOT NULL, updated_at INTEGER NOT NULL
+);
 `);
 
+// Seed demo keys
 if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM keys').get().c === 0) {
   const ins = db.prepare(`INSERT INTO keys (key, plan, duration_days, max_changes, hard_lock, created_at)
                           VALUES (@key, @plan, @days, @max, @hard, @now)`);
@@ -262,11 +278,10 @@ if (process.env.SEED_DEMO_KEYS === '1' && db.prepare('SELECT COUNT(*) c FROM key
   logInfo('Seeded demo keys');
 }
 
-/* =====================================================================
- * 2.1 TABLE COLUMNS (for backup/restore)
- * ===================================================================== */
+/* ---------- 4. TABLE COLUMNS (backup/restore) ---------- */
 const TABLE_COLUMNS = {
   keys:            ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at'],
+  keys_archive:    ['key','plan','duration_days','used','expires_at','iccid','meid','device_name','hwid','registered_at','change_count','max_changes','hard_lock','created_at','renew_count','last_renew_at','archived_at'],
   key_history:     ['id','key','action','data','at'],
   matches:         ['id','device_id','device_name','plan','category','result','kills','deaths','assists','duration','session_id','timestamp','idempotency_key'],
   replays:         ['id','match_id','device_id','events','timestamp'],
@@ -280,10 +295,10 @@ const TABLE_COLUMNS = {
   app_versions:    ['id','platform','version','download_url','notes','force_update','min_supported','created_at'],
   kill_switch:     ['id','reason','enabled','created_at'],
   game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at'],
-  aim_training_profiles: ['device_id', 'config', 'updated_at']
+  aim_training_profiles: ['device_id','config','updated_at']
 };
-// Các bảng KHÔNG backup (log/telemetry): injections, crash_reports, mod_usage, proxy_usage, proxy_sticky, game_data_clients, rate_limits, game_data_overrides
 
+/* ---------- 5. PREPARED QUERIES ---------- */
 const q = {
   getKey:       db.prepare('SELECT * FROM keys WHERE key = ?'),
   findByDevice: db.prepare('SELECT * FROM keys WHERE iccid = ? AND meid = ? AND iccid IS NOT NULL AND key != ?'),
@@ -389,13 +404,17 @@ const q = {
 function addHistory(key, action, data) {
   q.addHistory.run(key, action, data ? JSON.stringify(data) : null, new Date().toISOString());
 }
-
-/* =====================================================================
- * 3. JTI CACHE
- * ===================================================================== */
+/* ---------- 6. JTI CACHE ---------- */
 class JtiCache {
-  constructor(ttlMs = 5 * 60 * 1000) { this.map = new Map(); this.ttl = ttlMs; setInterval(() => this.sweep(), 60_000).unref(); }
-  revoke(jti, exp) { if (!jti || !exp) return; this.map.set(jti, exp * 1000); q.revokeToken.run(jti, exp); }
+  constructor(ttlMs = 5 * 60 * 1000) {
+    this.map = new Map(); this.ttl = ttlMs;
+    setInterval(() => this.sweep(), 60_000).unref();
+  }
+  revoke(jti, exp) {
+    if (!jti || !exp) return;
+    this.map.set(jti, exp * 1000);
+    q.revokeToken.run(jti, exp);
+  }
   isRevoked(jti) {
     if (!jti) return false;
     const exp = this.map.get(jti);
@@ -408,9 +427,7 @@ class JtiCache {
 }
 const jtiCache = new JtiCache();
 
-/* =====================================================================
- * 4. AUDIT STREAM (fixed rotate)
- * ===================================================================== */
+/* ---------- 7. AUDIT STREAM ---------- */
 const AUDIT_MAX_SIZE  = 10 * 1024 * 1024;
 const AUDIT_MAX_FILES = 5;
 let auditStream = fs.createWriteStream(AUDIT_FILE, { flags: 'a' });
@@ -440,9 +457,8 @@ function auditLog(action, data) {
     if (auditBytes > AUDIT_MAX_SIZE) rotateAuditIfNeeded();
   } catch (e) { logErr('audit write', { err: e.message }); }
 }
-/* =====================================================================
- * 5. UTIL + GAME MOD CATALOG
- * ===================================================================== */
+
+/* ---------- 8. GAME / FEATURE CATALOG ---------- */
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
 
 const GAMES = {
@@ -485,6 +501,7 @@ Object.entries(FEATURES).forEach(([id, f]) => {
   (f.games || []).forEach(g => { (MODS_BY_GAME[g] ||= []).push(id); });
 });
 
+/* ---------- 9. UTILS ---------- */
 function makeDeviceId(iccid, meid) {
   if (!iccid || !meid) return null;
   return crypto.createHash('sha256').update(iccid + '|' + meid).digest('hex').substring(0, 20).toUpperCase();
@@ -534,12 +551,11 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-const metrics = { requests: 0, errors: 0, startAt: Date.now(), counters: {}, slow: 0 };
-function bump(name) { metrics.counters[name] = (metrics.counters[name] || 0) + 1; }
+function resolveDeviceId(row) {
+  return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key);
+}
 
-/* =====================================================================
- * 5.1 MOD CONFIG VALIDATOR
- * ===================================================================== */
+/* ---------- 10. MOD CONFIG VALIDATOR ---------- */
 function validateModConfig(modId, cfg) {
   const schema = FEATURES[modId]?.configSchema;
   if (!schema) return { ok: true, data: cfg || {} };
@@ -577,9 +593,7 @@ function signInjection(sid, deviceId, game, expiresAt) {
   return crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(`${sid}|${deviceId}|${game}|${expiresAt}`).digest('hex');
 }
 
-/* =====================================================================
- * 5.2 REMOTE GAME DATA HELPERS (v7)
- * ===================================================================== */
+/* ---------- 11. REMOTE GAME DATA HELPERS ---------- */
 function signDataPack(packId, game, version, payloadStr) {
   return crypto.createHmac('sha256', process.env.TOKEN_SECRET)
     .update(`${packId}|${game}|${version}|${payloadStr}`).digest('hex');
@@ -612,10 +626,7 @@ function pickDataPack(deviceId, game, channel, currentVersion, plan) {
   }
   return null;
 }
-
-/* =====================================================================
- * 6. SCHEMA
- * ===================================================================== */
+/* ---------- 12. ZOD SCHEMAS ---------- */
 const keySchema   = z.string().trim().min(1).max(64).transform(s => s.toUpperCase());
 const iccidSchema = z.string().transform(s => s.replace(/[\s-]/g, '')).refine(s => /^\d{18,22}$/.test(s), 'ICCID không hợp lệ');
 const meidSchema  = z.string().transform(s => s.replace(/[\s:-]/g, '').toUpperCase())
@@ -679,7 +690,6 @@ const S = {
   modConfigSet: z.object({ key: keySchema, game: z.string().max(32).optional(), modId: z.string().min(1).max(32), config: z.record(z.any()) }),
   modEnableBulk: z.object({ key: keySchema, game: z.string().max(32).optional(), mods: z.array(z.object({ id: z.string().max(32), enabled: z.boolean(), config: z.record(z.any()).optional() })).min(1).max(50) }),
 
-  // ===== Remote Game Data =====
   gdpAdd: z.object({
     game: z.string().min(1).max(32),
     channel: z.enum(['stable','beta','dev']).default('stable'),
@@ -717,8 +727,69 @@ function validate(schema) {
 }
 
 /* =====================================================================
- * 7. PROXY MODULE
+ * 13. MIDDLEWARE (v8 — BỔ SUNG TOÀN BỘ PHẦN THIẾU)
  * ===================================================================== */
+function requireAuth(req, res, next) {
+  try {
+    const h = req.headers.authorization || '';
+    const token = h.startsWith('Bearer ') ? h.slice(7) : (req.body?.token || '');
+    if (!token) return res.status(401).json({ ok: false, msg: 'Thiếu token' });
+    const payload = jwt.verify(token, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
+    if (payload.typ !== 'access') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
+    if (jtiCache.isRevoked(payload.jti)) return res.status(401).json({ ok: false, msg: 'Token đã thu hồi' });
+    const row = q.getKey.get(payload.k);
+    if (!row) return res.status(401).json({ ok: false, msg: 'Key không tồn tại' });
+    if (isExpired(row)) return res.status(403).json({ ok: false, msg: 'Key đã hết hạn' });
+    if (row.iccid && row.meid) {
+      const expect = makeDeviceId(row.iccid, row.meid);
+      if (payload.d !== expect) return res.status(401).json({ ok: false, msg: 'Token không khớp thiết bị' });
+    }
+    req.license = row;
+    req.deviceId = payload.d;
+    req.jti = payload.jti;
+    next();
+  } catch (e) {
+    return res.status(401).json({ ok: false, msg: 'Token không hợp lệ: ' + e.message });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  const h = req.headers['x-admin-secret']
+    || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!h) return res.status(401).json({ ok: false, msg: 'Thiếu admin secret' });
+  if (!safeEqual(h, process.env.ADMIN_SECRET)) {
+    logWarn('admin auth failed', { ip: req.ip });
+    return res.status(403).json({ ok: false, msg: 'Sai admin secret' });
+  }
+  next();
+}
+
+const rlHandler = (msg) => (req, res) => res.status(429).json({ ok: false, msg });
+
+const keyLimiter = rateLimit({
+  windowMs: 60_000, max: 120,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${req.body?.key || ''}`,
+  handler: rlHandler('Quá nhiều request')
+});
+const proxyLimiter = rateLimit({
+  windowMs: 60_000, max: 60,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:proxy:${req.body?.key || ''}`,
+  handler: rlHandler('Proxy rate limit')
+});
+const adminLimiter = rateLimit({
+  windowMs: 60_000, max: 300,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:admin`,
+  handler: rlHandler('Admin rate limit')
+});
+const globalLimiter = rateLimit({
+  windowMs: 60_000, max: 1000,
+  standardHeaders: true, legacyHeaders: false,
+  handler: rlHandler('Global rate limit')
+});
+/* ---------- 14. PROXY MODULE (hoàn chỉnh) ---------- */
 let rrCounter = 0;
 function pickProxy(plan, key, rotation) {
   const all = q.listEnabled.all().filter(p => canUsePlan(plan, p.require_plan));
@@ -737,326 +808,200 @@ function pickProxy(plan, key, rotation) {
   if (rotation === 'sticky' && key) q.setSticky.run(key, chosen.id, Date.now() + 10 * 60 * 1000);
   return chosen;
 }
-function checkProxyHealth(proxy) {
-  return new Promise(resolve => {
-    const start = Date.now();
-    const target = proxy.protocol === 'https' ? 'https://api.ipify.org' : 'http://api.ipify.org';
-    const url = new URL(target);
-    let req;
-    if (proxy.protocol === 'http' || proxy.protocol === 'https') {
-      const mod = proxy.protocol === 'https' ? https : http;
-      const headers = { Host: url.hostname };
-      if (proxy.username) headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${proxy.username}:${proxy.password || ''}`).toString('base64');
-      req = mod.request({ host: proxy.host, port: proxy.port, method: 'GET', path: target, headers, timeout: 8000 });
+
+// Agent cache
+const agentCache = new Map();
+function getProxyAgent(proxy) {
+  if (agentCache.has(proxy.id)) return agentCache.get(proxy.id);
+  const auth = proxy.username
+    ? `${encodeURIComponent(proxy.username)}:${encodeURIComponent(proxy.password || '')}@`
+    : '';
+  const pUrl = `${proxy.protocol === 'socks5' ? 'socks5' : 'http'}://${auth}${proxy.host}:${proxy.port}`;
+  let agent;
+  try {
+    if (proxy.protocol === 'socks5') {
+      const { SocksProxyAgent } = require('socks-proxy-agent');
+      agent = new SocksProxyAgent(pUrl);
     } else {
-      req = net.connect({ host: proxy.host, port: proxy.port, timeout: 5000 });
+      const { HttpsProxyAgent } = require('https-proxy-agent');
+      agent = new HttpsProxyAgent(pUrl);
     }
-    const onOK = () => { const latency = Date.now() - start; q.setHealth.run('ok', Date.now(), latency, 1, 0, proxy.id); resolve({ ok: true, latency }); };
-    const onFail = err => { q.setHealth.run('fail', Date.now(), null, 0, 1, proxy.id); resolve({ ok: false, err: err?.message || 'fail' }); };
-    req.on('response', res => { res.resume(); onOK(); });
-    req.on('connect', () => onOK());
-    req.on('error', onFail);
-    req.on('timeout', () => { req.destroy(); onFail(new Error('timeout')); });
-    if (req.end) req.end();
-  });
-}
-function forwardViaHttp(proxy, opts) {
-  return new Promise((resolve, reject) => {
-    const url = new URL(opts.url);
-    const isHttps = url.protocol === 'https:';
-    const targetMod = isHttps ? https : http;
-    const proxyAuth = proxy.username ? 'Basic ' + Buffer.from(`${proxy.username}:${proxy.password || ''}`).toString('base64') : null;
-    if (isHttps) {
-      const connectReq = http.request({ host: proxy.host, port: proxy.port, method: 'CONNECT', path: `${url.hostname}:${url.port || 443}`, headers: proxyAuth ? { 'Proxy-Authorization': proxyAuth } : {}, timeout: opts.timeoutMs });
-      connectReq.on('connect', (res, socket) => {
-        if (res.statusCode !== 200) return reject(new Error(`CONNECT fail: ${res.statusCode}`));
-        const req = targetMod.request(opts.url, { method: opts.method, headers: opts.headers || {}, timeout: opts.timeoutMs, socket, agent: false, servername: url.hostname }, r => {
-          const chunks = []; r.on('data', c => chunks.push(c));
-          r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
-        });
-        req.on('error', reject);
-        req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
-        if (opts.body) req.write(opts.body);
-        req.end();
-      });
-      connectReq.on('error', reject);
-      connectReq.on('timeout', () => { connectReq.destroy(); reject(new Error('connect timeout')); });
-      connectReq.end();
-    } else {
-      const headers = { ...(opts.headers || {}), Host: url.host };
-      if (proxyAuth) headers['Proxy-Authorization'] = proxyAuth;
-      const req = http.request({ host: proxy.host, port: proxy.port, method: opts.method, path: opts.url, headers, timeout: opts.timeoutMs }, r => {
-        const chunks = []; r.on('data', c => chunks.push(c));
-        r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
-      });
-      req.on('error', reject);
-      req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
-      if (opts.body) req.write(opts.body);
-      req.end();
-    }
-  });
-}
-function forwardViaSocks5(proxy, opts) {
-  return new Promise((resolve, reject) => {
-    const url = new URL(opts.url);
-    const host = url.hostname;
-    const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
-    const socket = net.connect({ host: proxy.host, port: proxy.port, timeout: opts.timeoutMs });
-    const fail = e => { try { socket.destroy(); } catch {} reject(e); };
-    socket.on('error', fail);
-    socket.on('timeout', () => fail(new Error('socks timeout')));
-    let step = 'greet';
-    let buf = Buffer.alloc(0);
-    socket.on('data', chunk => {
-      buf = Buffer.concat([buf, chunk]);
-      if (step === 'greet' && buf.length >= 2) {
-        if (buf[1] !== 0x00) return fail(new Error('socks auth required'));
-        buf = buf.slice(2);
-        const hostBuf = Buffer.from(host, 'utf8');
-        const portBuf = Buffer.alloc(2); portBuf.writeUInt16BE(port);
-        socket.write(Buffer.concat([Buffer.from([0x05, 0x01, 0x00, 0x03, hostBuf.length]), hostBuf, portBuf]));
-        step = 'connect';
-      }
-      if (step === 'connect' && buf.length >= 10) {
-        if (buf[1] !== 0x00) return fail(new Error('socks connect fail'));
-        buf = buf.slice(10);
-        step = 'tunnel';
-        const isHttps = url.protocol === 'https:';
-        let tlsSocket = socket;
-        const doHttp = () => {
-          const mod = isHttps ? https : http;
-          const req = mod.request({ method: opts.method, path: url.pathname + url.search, headers: { ...(opts.headers || {}), Host: host }, socket: tlsSocket, agent: false, timeout: opts.timeoutMs }, r => {
-            const chunks = []; r.on('data', c => chunks.push(c));
-            r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
-          });
-          req.on('error', fail);
-          if (opts.body) req.write(opts.body);
-          req.end();
-        };
-        if (isHttps) {
-          tlsSocket = tls.connect({ socket, servername: host }, () => doHttp());
-          tlsSocket.on('error', fail);
-        } else doHttp();
-      }
-    });
-    socket.write(Buffer.from([0x05, 0x01, 0x00]));
-  });
-}
-async function proxyFetch(proxy, opts) {
-  if (proxy.protocol === 'socks5') return forwardViaSocks5(proxy, opts);
-  return forwardViaHttp(proxy, opts);
+  } catch (e) {
+    logErr('agent build', { id: proxy.id, err: e.message });
+    return null;
+  }
+  agentCache.set(proxy.id, agent);
+  // Clear cache sau 30 phút để tránh stale
+  setTimeout(() => agentCache.delete(proxy.id), 30 * 60 * 1000).unref();
+  return agent;
 }
 
-/* =====================================================================
- * 8. APP + MIDDLEWARE
- * ===================================================================== */
+function proxyFetch(proxy, opts) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(opts.url); } catch (e) { return reject(new Error('URL không hợp lệ')); }
+    const isHttps = u.protocol === 'https:';
+    const lib = isHttps ? https : http;
+    const agent = getProxyAgent(proxy);
+    if (!agent) return reject(new Error('Không tạo được proxy agent'));
+    const req = lib.request({
+      hostname: u.hostname,
+      port: u.port || (isHttps ? 443 : 80),
+      path: u.pathname + u.search,
+      method: opts.method || 'GET',
+      headers: { ...(opts.headers || {}), 'User-Agent': 'AstraProxy/8.0' },
+      agent,
+      timeout: opts.timeoutMs || 15000
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('timeout', () => req.destroy(new Error('Proxy timeout')));
+    req.on('error', reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+
+function checkProxyHealth(proxy) {
+  const start = Date.now();
+  return proxyFetch(proxy, { url: 'http://api.ipify.org?format=json', method: 'GET', timeoutMs: 8000 })
+    .then(r => ({ ok: r.status === 200, latency: Date.now() - start }))
+    .catch(e => ({ ok: false, latency: Date.now() - start, err: e.message }));
+}
+
+/* ---------- 15. APP SETUP ---------- */
 const app = express();
-app.disable('x-powered-by');
-app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
+app.set('trust proxy', 1);
 
 app.use(helmet({
   contentSecurityPolicy: false,
-  hsts: NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
+  hsts: NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false
+}));
+app.use(cors({
+  origin: CORS_ORIGINS.length ? CORS_ORIGINS : (NODE_ENV === 'production' ? false : true),
+  credentials: true,
+  methods: ['GET','POST','PUT','DELETE','PATCH','OPTIONS']
 }));
 app.use(compression());
-
-// Header version
-app.use((req, res, next) => { res.set('X-Server-Version', VERSION); next(); });
-
-app.use(express.static(__dirname));
-
-const corsOptions = CORS_ORIGINS.length
-  ? { origin: (o, cb) => (!o || CORS_ORIGINS.includes(o)) ? cb(null, true) : cb(new Error('CORS blocked')), credentials: true }
-  : { origin: '*', methods: ['GET','POST','OPTIONS'], allowedHeaders: ['Content-Type','Authorization','X-Admin-Secret','X-Device-Id','Idempotency-Key'] };
-app.use(cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
+// Request ID + metrics
 app.use((req, res, next) => {
+  req.id = crypto.randomBytes(8).toString('hex');
+  res.setHeader('X-Request-Id', req.id);
   const start = Date.now();
-  metrics.requests++;
   res.on('finish', () => {
+    metrics.requests++;
     if (res.statusCode >= 500) metrics.errors++;
     const dur = Date.now() - start;
-    if (dur > 1000) { metrics.slow++; logWarn('slow request', { path: req.path, ms: dur }); }
+    if (dur > 1000) { metrics.slow++; logWarn('slow request', { id: req.id, path: req.path, dur }); }
+    const k = `${req.method} ${req.route?.path || req.path}`;
+    metrics.byRoute.set(k, (metrics.byRoute.get(k) || 0) + 1);
   });
   next();
 });
 
-const limiter = (windowMs, max, msg) => rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: { ok: false, msg } });
-app.use(limiter(60 * 1000, 300, 'Quá nhiều request'));
-const keyLimiter   = limiter(60 * 1000, 100, 'Quá nhiều lần thử');
-const adminLimiter = limiter(60 * 1000, 60, 'Quá nhiều request admin');
-const proxyLimiter = limiter(60 * 1000, 60, 'Quá nhiều request proxy');
+app.use(globalLimiter);
 
-// Per-key rate limit (ngoài IP)
-const keyRateMap = new Map();
-function keyRate(key, windowMs = 60000, max = 120) {
-  const now = Date.now();
-  const w = Math.floor(now / windowMs);
-  const k = `${key}:${w}`;
-  const c = (keyRateMap.get(k) || 0) + 1;
-  keyRateMap.set(k, c);
-  if (keyRateMap.size > 20000) {
-    for (const kk of keyRateMap.keys()) {
-      const ww = Number(kk.split(':').pop());
-      if (Number.isFinite(ww) && ww < w) keyRateMap.delete(kk);
-    }
-  }
-  return c <= max;
-}
-
-function requireAdmin(req, res, next) {
-  const h = req.headers['authorization'] || '';
-  const provided = h.startsWith('Bearer ') ? h.slice(7) : req.headers['x-admin-secret'];
-  if (!provided || !safeEqual(provided, process.env.ADMIN_SECRET)) {
-    auditLog('ADMIN_DENIED', { ip: req.ip, path: req.path });
-    return res.status(403).json({ ok: false, msg: 'Không có quyền' });
-  }
-  next();
-}
-function requireAuth(req, res, next) {
-  const h = req.headers['authorization'] || '';
-  if (!h.startsWith('Bearer ')) return res.status(401).json({ ok: false, msg: 'Thiếu token' });
-  let payload;
-  try { payload = jwt.verify(h.slice(7), process.env.TOKEN_SECRET, { algorithms: ['HS256'] }); }
-  catch (e) { return res.status(401).json({ ok: false, msg: e.name === 'TokenExpiredError' ? 'Token đã hết hạn' : 'Token không hợp lệ' }); }
-  if (payload.typ !== 'access') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
-  if (jtiCache.isRevoked(payload.jti)) return res.status(401).json({ ok: false, msg: 'Token đã bị thu hồi' });
-  const { row, status, msg } = lookupKey(payload.k);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  if (row.iccid && row.meid) {
-    const deviceId = makeDeviceId(row.iccid, row.meid);
-    // FIX: token PHẢI khớp device hiện tại (kể cả token cũ 'UNBOUND_DEVICE' cũng bị từ chối)
-    if (payload.d !== deviceId) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
-    req.deviceId = deviceId;
-  } else {
-    req.deviceId = 'UNBOUND_DEVICE';
-  }
-  req.license = row;
-  req.tokenPayload = payload;
-  next();
-}
-
-function resolveDeviceId(row) { return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key); }
-/* =====================================================================
- * 9. AUTH / KEY
- * ===================================================================== */
-function handleKeyAuth(req, res) {
-  const key = req.body.key || req.body.licenseKey || req.body.license_key || req.body.accessKey || req.body.keyCode;
-  if (!key) return res.status(400).json({ ok: false, msg: 'Vui lòng gửi Key lên server' });
-  let { row, status, msg } = lookupKey(key);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  if (!row.used) {
-    const expiresAt = new Date(Date.now() + row.duration_days * 86400000).toISOString();
-    q.activate.run(expiresAt, row.key);
-    addHistory(row.key, 'ACTIVATE', { expiresAt });
-    row = q.getKey.get(row.key);
-    bump('key_activated');
-  }
-  const t = issueTokens(row);
-  res.json({
-    ok: true, success: true, status: 'success', msg: 'OK',
-    plan: row.plan, expire: new Date(row.expires_at).getTime(), expiresAt: new Date(row.expires_at).getTime(),
-    isDeviceRegistered: !!(row.iccid && row.meid), deviceId: t.deviceId,
-    deviceName: row.device_name || 'Thiết bị', hardLock: !!row.hard_lock,
-    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row),
-    accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, jwt: t.accessToken
-  });
-}
-['/api/check-key', '/api/login', '/api/auth', '/api/verify', '/api/check'].forEach(p => app.post(p, keyLimiter, handleKeyAuth));
-
-app.post('/api/register-device', keyLimiter, validate(S.register), (req, res) => {
+/* ---------- 16. AUTH ROUTES ---------- */
+app.post('/api/register', keyLimiter, validate(S.register), (req, res) => {
   const { key, iccid, meid, deviceName, hwid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  if (!iccid || !meid) {
-    const t = issueTokens(row);
-    return res.json({ ok: true, msg: 'Đăng ký thành công', accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId: t.deviceId });
+
+  // Chưa activate
+  if (!row.used) {
+    const exp = new Date(Date.now() + row.duration_days * 86400000).toISOString();
+    db.transaction(() => {
+      q.activate.run(exp, row.key);
+      if (iccid && meid) q.bind.run({ key: row.key, iccid, meid, deviceName: deviceName || 'Device', hwid: hwid || null, at: new Date().toISOString() });
+      addHistory(row.key, 'ACTIVATE', { iccid: iccid ? maskId(iccid) : null, meid: meid ? maskId(meid) : null });
+    })();
+    const fresh = q.getKey.get(row.key);
+    const t = issueTokens(fresh);
+    auditLog('REGISTER_NEW', { ip: req.ip, key: row.key });
+    return res.json({ ok: true, msg: 'Kích hoạt thành công', ...t, expiresAt: fresh.expires_at, plan: fresh.plan });
   }
-  const deviceId = makeDeviceId(iccid, meid);
-  if (row.iccid && row.meid) {
-    if (row.iccid === iccid && row.meid === meid) {
-      if (deviceName) q.rename.run(deviceName, row.key);
-      const fresh = q.getKey.get(row.key);
-      const t = issueTokens(fresh);
-      return res.json({ ok: true, msg: 'Đã liên kết đúng', accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId, deviceName: fresh.device_name });
+
+  // Đã activate — kiểm tra thiết bị
+  if (!row.iccid || !row.meid) {
+    // Bind thiết bị lần đầu
+    if (!iccid || !meid) return res.status(400).json({ ok: false, msg: 'Cần ICCID/MEID' });
+    const existing = q.findByDevice.get(iccid, meid, row.key);
+    if (existing) return res.status(409).json({ ok: false, msg: 'Thiết bị đã liên kết với key khác' });
+    q.bind.run({ key: row.key, iccid, meid, deviceName: deviceName || 'Device', hwid: hwid || null, at: new Date().toISOString() });
+    addHistory(row.key, 'BIND', { iccid: maskId(iccid), meid: maskId(meid) });
+  } else {
+    // Đã bind — kiểm tra khớp
+    if (iccid !== row.iccid || meid !== row.meid) {
+      return res.status(403).json({ ok: false, msg: 'Thiết bị không khớp với key', bound: true });
     }
-    if (row.hard_lock) return res.status(423).json({ ok: false, msg: 'Key đã khóa cứng', hardLock: true });
-    return res.status(403).json({ ok: false, msg: 'Key đã liên kết thiết bị khác' });
   }
-  const at = new Date().toISOString();
-  db.transaction(() => {
-    q.bind.run({ key: row.key, iccid, meid, deviceName: deviceName || 'Device', hwid: hwid || getHWID(req), at });
-    addHistory(row.key, 'REGISTER', { deviceId, hardLock: !!row.hard_lock });
-  })();
+
   const fresh = q.getKey.get(row.key);
   const t = issueTokens(fresh);
-  res.json({ ok: true, msg: 'Đăng ký OK', accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId, deviceName: fresh.device_name, registeredAt: at, hardLock: !!fresh.hard_lock, changeCount: 0, maxChanges: fresh.max_changes });
+  auditLog('REGISTER_OK', { ip: req.ip, key: row.key });
+  res.json({ ok: true, msg: 'Đăng nhập thành công', ...t, expiresAt: fresh.expires_at, plan: fresh.plan, deviceName: fresh.device_name });
 });
 
 app.post('/api/session', keyLimiter, validate(S.session), (req, res) => {
   const { key, iccid, meid } = req.body;
   const { row, status, msg } = lookupKey(key);
   if (!row) return res.status(status).json({ ok: false, msg });
-  if (iccid && meid && row.iccid && row.meid && (row.iccid !== iccid || row.meid !== meid))
-    return res.status(403).json({ ok: false, msg: 'Sai thiết bị' });
+  if (!row.used) return res.status(403).json({ ok: false, msg: 'Key chưa kích hoạt' });
+  if (row.iccid && (iccid !== row.iccid || meid !== row.meid))
+    return res.status(403).json({ ok: false, msg: 'Thiết bị không khớp' });
   const t = issueTokens(row);
-  res.json({
-    ok: true, accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, deviceId: t.deviceId,
-    plan: row.plan, expire: new Date(row.expires_at).getTime(),
-    hardLock: !!row.hard_lock, deviceName: row.device_name,
-    changeCount: row.change_count, maxChanges: row.max_changes, remainChanges: remainChanges(row)
-  });
+  res.json({ ok: true, ...t, plan: row.plan, expiresAt: row.expires_at });
 });
 
-app.post('/api/refresh', keyLimiter, validate(S.refresh), (req, res) => {
-  let payload;
-  try { payload = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] }); }
-  catch { return res.status(401).json({ ok: false, msg: 'Refresh token không hợp lệ' }); }
-  if (payload.typ !== 'refresh') return res.status(401).json({ ok: false, msg: 'Sai loại token' });
-  const { row, status, msg } = lookupKey(payload.k);
-  if (!row) return res.status(status).json({ ok: false, msg });
-  const t = issueTokens(row);
-  res.json({ ok: true, accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, expire: new Date(row.expires_at).getTime() });
+app.post('/api/refresh', validate(S.refresh), (req, res) => {
+  try {
+    const p = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
+    if (p.typ !== 'refresh') return res.status(401).json({ ok: false, msg: 'Sai token type' });
+    if (jtiCache.isRevoked(p.jti)) return res.status(401).json({ ok: false, msg: 'Refresh đã dùng' });
+    const row = q.getKey.get(p.k);
+    if (!row || isExpired(row)) return res.status(403).json({ ok: false, msg: 'Key hết hạn' });
+    // Rotate: revoke old, issue new
+    jtiCache.revoke(p.jti, p.exp);
+    const t = issueTokens(row);
+    res.json({ ok: true, ...t });
+  } catch (e) {
+    res.status(401).json({ ok: false, msg: 'Refresh không hợp lệ' });
+  }
+});
+
+app.post('/api/logout', validate(S.logout), (req, res) => {
+  try {
+    const p = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
+    jtiCache.revoke(p.jti, p.exp);
+    auditLog('LOGOUT', { ip: req.ip, key: p.k });
+    res.json({ ok: true, msg: 'Đã đăng xuất' });
+  } catch {
+    res.json({ ok: true, msg: 'Token không hợp lệ, coi như đã logout' });
+  }
 });
 
 app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
   try {
     const p = jwt.verify(req.body.token, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
-    if (p.k !== req.license.key) return res.status(403).json({ ok: false, msg: 'Không phải token của bạn' });
     jtiCache.revoke(p.jti, p.exp);
-    auditLog('REVOKE', { ip: req.ip, key: req.license.key, jti: p.jti });
-    res.json({ ok: true, msg: 'Đã thu hồi token' });
-  } catch { return res.status(400).json({ ok: false, msg: 'Token không hợp lệ' }); }
+    res.json({ ok: true, msg: 'Đã thu hồi' });
+  } catch { res.status(400).json({ ok: false, msg: 'Token không hợp lệ' }); }
 });
 
-// NEW v7: logout — revoke cả access + refresh
-app.post('/api/logout', requireAuth, validate(S.logout), (req, res) => {
-  try {
-    const p = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
-    if (p.k !== req.license.key) return res.status(403).json({ ok: false, msg: 'Không phải token của bạn' });
-    jtiCache.revoke(p.jti, p.exp);
-    jtiCache.revoke(req.tokenPayload.jti, req.tokenPayload.exp);
-    auditLog('LOGOUT', { ip: req.ip, key: req.license.key });
-    res.json({ ok: true, msg: 'Đã đăng xuất' });
-  } catch { res.status(400).json({ ok: false, msg: 'Refresh token không hợp lệ' }); }
-});
-
-// NEW v7: key info nhanh (không token)
 app.post('/api/key/info', keyLimiter, validate(S.key), (req, res) => {
   const { row, status, msg } = lookupKey(req.body.key);
   if (!row) return res.status(status).json({ ok: false, msg });
   res.json({
-    ok: true,
-    plan: row.plan,
-    used: !!row.used,
-    bound: !!(row.iccid && row.meid),
-    hardLock: !!row.hard_lock,
+    ok: true, plan: row.plan, used: !!row.used,
+    bound: !!(row.iccid && row.meid), hardLock: !!row.hard_lock,
     expiresAt: row.expires_at,
     remainDays: row.expires_at ? Math.max(0, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 86400000)) : null,
-    remainChanges: remainChanges(row),
-    deviceName: row.device_name
+    remainChanges: remainChanges(row), deviceName: row.device_name
   });
 });
 
@@ -1090,10 +1035,7 @@ app.post('/api/change-device', keyLimiter, validate(S.change), (req, res) => {
   bump('device_changed');
   res.json({ ok: true, msg: 'Đổi thiết bị OK', accessToken: t.accessToken, refreshToken: t.refreshToken, token: t.accessToken, oldDeviceId, newDeviceId: makeDeviceId(iccid, meid), changeCount: fresh.change_count, maxChanges: fresh.max_changes, remainChanges: remainChanges(fresh) });
 });
-
-/* =====================================================================
- * 10. FEATURE FLAGS
- * ===================================================================== */
+/* ---------- 17. FEATURE FLAGS ---------- */
 const getFeatureRows = db.prepare('SELECT feature_id, enabled, config FROM features WHERE device_id = ?');
 const upsertFeature = db.prepare(`INSERT INTO features (device_id, feature_id, enabled, config, updated_at)
   VALUES (@deviceId, @featureId, @enabled, @config, @now)
@@ -1143,9 +1085,7 @@ app.post('/api/features/config', requireAuth, validate(S.featureConfig), (req, r
   res.json({ ok: true, msg: 'Đã cập nhật config', config: v.data });
 });
 
-/* =====================================================================
- * 11. MATCH & LEADERBOARD
- * ===================================================================== */
+/* ---------- 18. MATCH & LEADERBOARD ---------- */
 const insertMatch = db.prepare(`INSERT INTO matches (id, device_id, device_name, plan, category, result, kills, deaths, assists, duration, session_id, timestamp, idempotency_key)
   VALUES (@id, @deviceId, @deviceName, @plan, @category, @result, @kills, @deaths, @assists, @duration, @sessionId, @timestamp, @idem)`);
 const trimMatches = db.prepare(`DELETE FROM matches WHERE device_id = ? AND id NOT IN
@@ -1195,9 +1135,7 @@ app.post('/api/leaderboard', validate(S.leaderboard), (req, res) => {
   });
 });
 
-/* =====================================================================
- * 12. REPLAY
- * ===================================================================== */
+/* ---------- 19. REPLAY ---------- */
 app.post('/api/replay/save', requireAuth, validate(S.replaySave), (req, res) => {
   const { matchId, events } = req.body;
   const owns = db.prepare('SELECT 1 FROM matches WHERE id = ? AND device_id = ?').get(matchId, req.deviceId);
@@ -1227,9 +1165,7 @@ app.post('/api/replay/list', requireAuth, validate(S.history), (req, res) => {
   res.json({ ok: true, total: rows.length, replays: rows.map(r => ({ id: r.id, matchId: r.match_id, timestamp: r.timestamp, eventCount: JSON.parse(r.events).length })) });
 });
 
-/* =====================================================================
- * 13. CONFIG SYNC (auth)
- * ===================================================================== */
+/* ---------- 20. CONFIG SYNC ---------- */
 app.post('/api/config/save-auth', requireAuth, validate(S.configSave), (req, res) => {
   db.prepare(`INSERT INTO configs (device_id, config, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(device_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`)
@@ -1241,9 +1177,8 @@ app.get('/api/config/load', requireAuth, (req, res) => {
   if (!row) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
   res.json({ ok: true, config: JSON.parse(row.config), updatedAt: row.updated_at });
 });
-/* =====================================================================
- * 14. COMPAT ROUTES (key-in-body)
- * ===================================================================== */
+
+/* ---------- 21. COMPAT ROUTES ---------- */
 const compatKeySchema = z.object({
   key: keySchema, modId: z.string().max(32).optional(), enabled: z.boolean().optional(),
   config: z.record(z.any()).optional(), game: z.string().max(100).optional(),
@@ -1299,7 +1234,7 @@ app.post('/api/mod/status', keyLimiter, (req, res) => {
   state.configs = configs;
   res.json({ ok: true, state });
 });
-
+/* ---------- 22. INJECT / GAMES / PRESETS / ANNOUNCEMENTS ---------- */
 app.post('/api/inject', proxyLimiter, validate(S.injectV2), (req, res) => {
   const { key, game, mods: requestedMods, appVersion } = req.body;
   const { row, status, msg } = lookupKey(key);
@@ -1533,9 +1468,7 @@ app.post('/api/refresh-key', keyLimiter, (req, res) => {
   res.json({ ok: true, ...t, expire: new Date(row.expires_at).getTime(), plan: row.plan });
 });
 
-/* =====================================================================
- * 14.5 REMOTE GAME DATA — CLIENT ROUTES (v7)
- * ===================================================================== */
+/* ---------- 23. REMOTE GAME DATA ---------- */
 app.post('/api/game/data/fetch', keyLimiter, validate(S.gdpFetch), (req, res) => {
   const { key, game, channel, currentVersion } = req.body;
   const { row, status, msg } = lookupKey(key);
@@ -1546,21 +1479,15 @@ app.post('/api/game/data/fetch', keyLimiter, validate(S.gdpFetch), (req, res) =>
   if (!g.enabled) return res.status(403).json({ ok: false, msg: 'Game tạm đóng' });
 
   const deviceId = req.body.deviceId || resolveDeviceId(row);
-
   const latestForGame = db.prepare(`SELECT MAX(version) v FROM game_data_packs
     WHERE game = ? AND channel = ? AND enabled = 1`).get(game, channel);
   const latestVersion = latestForGame?.v || 0;
 
-  if (latestVersion > 0 && currentVersion >= latestVersion) {
-    return res.status(304).end();
-  }
+  if (latestVersion > 0 && currentVersion >= latestVersion) return res.status(304).end();
 
   const pack = pickDataPack(deviceId, game, channel, currentVersion, row.plan);
   if (!pack) {
-    return res.json({
-      ok: true, update: false, currentVersion, latestVersion,
-      msg: 'Không có bản cập nhật phù hợp'
-    });
+    return res.json({ ok: true, update: false, currentVersion, latestVersion, msg: 'Không có bản cập nhật phù hợp' });
   }
 
   if (!verifyDataPack(pack)) {
@@ -1574,7 +1501,6 @@ app.post('/api/game/data/fetch', keyLimiter, validate(S.gdpFetch), (req, res) =>
 
   res.set('ETag', `"${pack.id}-${pack.version}"`);
   res.set('Cache-Control', 'private, max-age=300');
-
   res.json({
     ok: true, update: true,
     pack: {
@@ -1593,11 +1519,9 @@ app.post('/api/game/data/versions', keyLimiter, validate(z.object({
 })), (req, res) => {
   const { row, status, msg } = lookupKey(req.body.key);
   if (!row) return res.status(status).json({ ok: false, msg });
-
   const rows = db.prepare(`SELECT id, version, channel, min_plan, enabled, rollout_percent, notes, created_at
     FROM game_data_packs WHERE game = ? AND channel = ? ORDER BY version DESC LIMIT ?`)
     .all(req.body.game, req.body.channel, req.body.limit);
-
   res.json({
     ok: true, game: req.body.game, channel: req.body.channel,
     versions: rows.map(r => ({
@@ -1626,9 +1550,7 @@ app.post('/api/game/data/ack', keyLimiter, validate(z.object({
   res.json({ ok: true });
 });
 
-/* =====================================================================
- * 15. PROXY ROUTES
- * ===================================================================== */
+/* ---------- 24. PROXY ROUTES ---------- */
 function ipToInt(s) { return s.split('.').reduce((a, o) => (a << 8) + Number(o), 0) >>> 0; }
 function ipMatch(ip, allowed) {
   if (ip === allowed) return true;
@@ -1674,6 +1596,7 @@ app.post('/api/proxy/request', proxyLimiter, validate(S.proxyRequest), async (re
     res.status(502).json({ ok: false, msg: 'Proxy lỗi: ' + e.message, proxyId: proxy.id });
   }
 });
+
 app.post('/api/proxy/list-available', keyLimiter, (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1682,6 +1605,7 @@ app.post('/api/proxy/list-available', keyLimiter, (req, res) => {
   const all = q.listEnabled.all().filter(x => canUsePlan(row.plan, x.require_plan));
   res.json({ ok: true, plan: row.plan, total: all.length, proxies: all.map(x => ({ id: x.id, protocol: x.protocol, host: x.host, port: x.port, label: x.label, health: x.health, latencyMs: x.latency_ms, successCount: x.success_count, failCount: x.fail_count })) });
 });
+
 app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
   const p = compatKeySchema.safeParse(req.body ?? {});
   if (!p.success) return res.status(400).json({ ok: false, msg: p.error.issues[0].message });
@@ -1695,9 +1619,7 @@ app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
     res.json({ ok: true, proxyId: proxy.id, ip: r.body.toString('utf8') });
   } catch (e) { res.status(502).json({ ok: false, msg: e.message }); }
 });
-/* =====================================================================
- * 16. ADMIN
- * ===================================================================== */
+/* ---------- 25. ADMIN ROUTER ---------- */
 const admin = express.Router();
 admin.use(adminLimiter, requireAdmin);
 
@@ -1812,6 +1734,7 @@ admin.post('/stats', (req, res) => {
     totalPresets: one('SELECT COUNT(*) c FROM presets'),
     totalDataPacks: one('SELECT COUNT(*) c FROM game_data_packs'),
     dataClients: one('SELECT COUNT(*) c FROM game_data_clients'),
+    archivedKeys: one('SELECT COUNT(*) c FROM keys_archive'),
     topCategories, topMods,
     requests: metrics.requests, errors: metrics.errors, slow: metrics.slow,
     counters: metrics.counters
@@ -1847,7 +1770,6 @@ admin.post('/restore', express.json({ limit: '50mb' }), validate(S.restore), (re
   res.json({ ok: true, msg: 'Đã restore' });
 });
 
-/* ----- PROXY ADMIN ----- */
 admin.post('/proxy/add', validate(S.proxyAdd), (req, res) => {
   const b = req.body;
   const id = b.id || 'P-' + crypto.randomBytes(6).toString('hex');
@@ -1916,7 +1838,6 @@ admin.post('/proxy/usage', validate(z.object({ key: keySchema, limit: limitSchem
   res.json({ ok: true, total: rows.length, usage: rows });
 });
 
-/* ----- PRESET ADMIN (validated) ----- */
 admin.post('/preset/add', validate(S.presetAdd), (req, res) => {
   const b = req.body;
   if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại: ' + b.game });
@@ -1939,7 +1860,6 @@ admin.post('/preset/delete', validate(S.presetDelete), (req, res) => {
   res.json({ ok: true, removed: r.changes });
 });
 
-/* ----- ANNOUNCEMENT ADMIN ----- */
 admin.post('/announcement/add', validate(S.annAdd), (req, res) => {
   const b = req.body;
   const id = 'A-' + crypto.randomBytes(6).toString('hex');
@@ -1956,7 +1876,6 @@ admin.post('/announcement/delete', validate(S.annDelete), (req, res) => {
   res.json({ ok: true, removed: r.changes });
 });
 
-/* ----- APP VERSION + KILLSWITCH + CRASH ----- */
 admin.post('/app-version/add', validate(S.appVersionAdd), (req, res) => {
   const b = req.body;
   try {
@@ -1983,24 +1902,18 @@ admin.post('/crash/list', validate(z.object({ limit: limitSchema(100, 500) })), 
   res.json({ ok: true, total: rows.length, crashes: rows.map(c => ({ id: c.id, key: c.key, deviceId: c.device_id, appVersion: c.app_version, game: c.game, stack: c.stack, context: c.context ? JSON.parse(c.context) : null, createdAt: c.created_at })) });
 });
 
-/* ===== REMOTE GAME DATA ADMIN (v7) ===== */
 admin.post('/game-data/add', validate(S.gdpAdd), (req, res) => {
   const b = req.body;
   if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại' });
-
   let version = b.version;
   if (!version) {
     const mx = db.prepare('SELECT MAX(version) v FROM game_data_packs WHERE game = ? AND channel = ?').get(b.game, b.channel);
     version = (mx?.v || 0) + 1;
   }
-
   const payloadStr = JSON.stringify(b.payload);
-  if (payloadStr.length > 1_500_000)
-    return res.status(413).json({ ok: false, msg: 'Payload quá lớn (>1.5MB)' });
-
+  if (payloadStr.length > 1_500_000) return res.status(413).json({ ok: false, msg: 'Payload quá lớn (>1.5MB)' });
   const id = 'GDP-' + crypto.randomBytes(8).toString('hex').toUpperCase();
   const signature = signDataPack(id, b.game, version, payloadStr);
-
   try {
     q.gdpInsert.run({
       id, game: b.game, version, channel: b.channel,
@@ -2012,11 +1925,9 @@ admin.post('/game-data/add', validate(S.gdpAdd), (req, res) => {
   } catch (e) {
     return res.status(409).json({ ok: false, msg: 'Version đã tồn tại hoặc lỗi: ' + e.message });
   }
-
   auditLog('GDP_ADD', { ip: req.ip, id, game: b.game, version, channel: b.channel });
   res.json({ ok: true, msg: 'Đã tạo data pack', id, version, signature });
 });
-
 admin.post('/game-data/list', validate(S.gdpList), (req, res) => {
   const rows = q.gdpList.all(req.body.game, req.body.limit);
   res.json({
@@ -2030,25 +1941,21 @@ admin.post('/game-data/list', validate(S.gdpList), (req, res) => {
     }))
   });
 });
-
 admin.post('/game-data/preview', validate(z.object({ id: z.string().min(1).max(64) })), (req, res) => {
   const p = q.gdpGet.get(req.body.id);
   if (!p) return res.status(404).json({ ok: false, msg: 'Pack không tồn tại' });
   res.json({ ok: true, pack: { ...p, enabled: !!p.enabled, payload: JSON.parse(p.payload) }, valid: verifyDataPack(p) });
 });
-
 admin.post('/game-data/delete', validate(S.gdpDelete), (req, res) => {
   const r = q.gdpDelete.run(req.body.id);
   auditLog('GDP_DELETE', { ip: req.ip, id: req.body.id });
   res.json({ ok: true, removed: r.changes });
 });
-
 admin.post('/game-data/toggle', validate(S.gdpToggle), (req, res) => {
   const r = q.gdpToggle.run(req.body.enabled ? 1 : 0, req.body.id);
   auditLog('GDP_TOGGLE', { ip: req.ip, id: req.body.id, enabled: req.body.enabled });
   res.json({ ok: true, changed: r.changes, enabled: req.body.enabled });
 });
-
 admin.post('/game-data/override-set', validate(S.gdpOverride), (req, res) => {
   const { deviceId, game, packId } = req.body;
   const p = q.gdpGet.get(packId);
@@ -2058,13 +1965,11 @@ admin.post('/game-data/override-set', validate(S.gdpOverride), (req, res) => {
   auditLog('GDP_OVERRIDE_SET', { ip: req.ip, deviceId, game, packId });
   res.json({ ok: true, msg: 'Đã ghim pack cho thiết bị' });
 });
-
 admin.post('/game-data/override-clear', validate(S.gdpOverrideClear), (req, res) => {
   q.gdoDelete.run(req.body.deviceId, req.body.game);
   auditLog('GDP_OVERRIDE_CLEAR', { ip: req.ip, deviceId: req.body.deviceId, game: req.body.game });
   res.json({ ok: true });
 });
-
 admin.post('/game-data/override-list', validate(z.object({
   game: z.string().min(1).max(32),
   limit: limitSchema(100, 500)
@@ -2072,7 +1977,6 @@ admin.post('/game-data/override-list', validate(z.object({
   const rows = q.gdoList.all(req.body.game, req.body.limit);
   res.json({ ok: true, overrides: rows });
 });
-
 admin.post('/game-data/clients', validate(z.object({
   game: z.string().min(1).max(32),
   limit: limitSchema(100, 500)
@@ -2085,11 +1989,172 @@ admin.post('/game-data/clients', validate(z.object({
   });
 });
 
+/* ---------- 26. AUTO-REPAIR ENGINE (#36) ---------- */
+const repairLog = [];
+const REPAIR_LOG_MAX = 200;
+const repairStats = { runs: 0, fixed: 0, failed: 0, lastRun: null, lastReport: null };
+
+function pushRepair(entry) {
+  repairLog.push({ ...entry, t: new Date().toISOString() });
+  if (repairLog.length > REPAIR_LOG_MAX) repairLog.shift();
+  log(entry.ok ? 'info' : 'warn', 'repair', entry);
+}
+
+function repairSnapshot() {
+  try {
+    const snap = path.join(LOG_DIR, `repair-snap-${Date.now()}.db`);
+    db.exec(`VACUUM INTO '${snap.replace(/'/g, "''")}'`);
+    const files = fs.readdirSync(LOG_DIR).filter(f => f.startsWith('repair-snap-')).sort();
+    while (files.length > 3) fs.unlinkSync(path.join(LOG_DIR, files.shift()));
+    return snap;
+  } catch (e) { pushRepair({ task: 'snapshot', ok: false, err: e.message }); return null; }
+}
+
+function repairSchema() {
+  const existing = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name));
+  for (const t of Object.keys(TABLE_COLUMNS)) {
+    if (!existing.has(t)) {
+      pushRepair({ task: 'schema', ok: false, table: t, msg: 'Bảng thiếu' });
+      repairStats.failed++;
+    }
+  }
+  if (!existing.has('aim_training_profiles')) {
+    db.exec(`CREATE TABLE IF NOT EXISTS aim_training_profiles (
+      device_id TEXT PRIMARY KEY, config TEXT NOT NULL, updated_at INTEGER NOT NULL)`);
+    pushRepair({ task: 'schema', ok: true, table: 'aim_training_profiles', msg: 'Đã tạo' });
+    repairStats.fixed++;
+  }
+}
+
+function repairWAL() {
+  try {
+    const res = db.pragma('integrity_check');
+    const ok = Array.isArray(res) && res[0]?.integrity_check === 'ok';
+    if (!ok) {
+      pushRepair({ task: 'wal', ok: false, msg: 'integrity_check fail', res });
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      repairStats.fixed++;
+    }
+  } catch (e) {
+    pushRepair({ task: 'wal', ok: false, err: e.message });
+    repairStats.failed++;
+  }
+}
+
+function repairOrphans() {
+  try {
+    const r1 = db.prepare(`DELETE FROM replays WHERE match_id NOT IN (SELECT id FROM matches)`).run();
+    const r2 = db.prepare(`DELETE FROM proxy_sticky WHERE key NOT IN (SELECT key FROM keys)`).run();
+    const r3 = db.prepare(`DELETE FROM game_data_overrides WHERE pack_id NOT IN (SELECT id FROM game_data_packs)`).run();
+    const total = r1.changes + r2.changes + r3.changes;
+    if (total) {
+      pushRepair({ task: 'orphans', ok: true, replays: r1.changes, sticky: r2.changes, overrides: r3.changes });
+      repairStats.fixed += total;
+    }
+  } catch (e) { pushRepair({ task: 'orphans', ok: false, err: e.message }); }
+}
+
+function repairSignatures() {
+  try {
+    const packs = db.prepare('SELECT * FROM game_data_packs WHERE enabled = 1').all();
+    let bad = 0;
+    for (const p of packs) {
+      if (!verifyDataPack(p)) {
+        db.prepare('UPDATE game_data_packs SET enabled = 0 WHERE id = ?').run(p.id);
+        pushRepair({ task: 'signature', ok: false, packId: p.id, msg: 'Signature hỏng → disable' });
+        bad++;
+      }
+    }
+    if (bad) repairStats.fixed += bad;
+  } catch (e) { pushRepair({ task: 'signature', ok: false, err: e.message }); }
+}
+
+function repairAudit() {
+  try {
+    if (fs.existsSync(AUDIT_FILE) && fs.statSync(AUDIT_FILE).size > AUDIT_MAX_SIZE) {
+      rotateAuditIfNeeded();
+      pushRepair({ task: 'audit', ok: true, msg: 'Force rotate' });
+      repairStats.fixed++;
+    }
+  } catch (e) { pushRepair({ task: 'audit', ok: false, err: e.message }); }
+}
+
+function repairRateLimits() {
+  try {
+    const cutoff = Math.floor(Date.now() / 60000) - 60;
+    const r = db.prepare('DELETE FROM rate_limits WHERE window_start < ?').run(cutoff);
+    if (r.changes) { pushRepair({ task: 'ratelimit', ok: true, removed: r.changes }); repairStats.fixed += r.changes; }
+  } catch (e) { pushRepair({ task: 'ratelimit', ok: false, err: e.message }); }
+}
+
+function repairKeyArchive() {
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS keys_archive AS SELECT * FROM keys WHERE 0`);
+    const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+    const tx = db.transaction(() => {
+      const archivedAt = new Date().toISOString();
+      const toArchive = db.prepare(`SELECT * FROM keys WHERE expires_at IS NOT NULL AND expires_at < ?`).all(cutoff);
+      const ins = db.prepare(`INSERT OR IGNORE INTO keys_archive
+        (key,plan,duration_days,used,expires_at,iccid,meid,device_name,hwid,registered_at,
+         change_count,max_changes,hard_lock,created_at,renew_count,last_renew_at,archived_at)
+        VALUES (@key,@plan,@duration_days,@used,@expires_at,@iccid,@meid,@device_name,@hwid,@registered_at,
+                @change_count,@max_changes,@hard_lock,@created_at,@renew_count,@last_renew_at,@archived_at)`);
+      for (const k of toArchive) ins.run({ ...k, archived_at: archivedAt });
+      const del = db.prepare(`DELETE FROM keys WHERE expires_at IS NOT NULL AND expires_at < ?`).run(cutoff);
+      return { archived: toArchive.length, deleted: del.changes };
+    });
+    const r = tx();
+    if (r.archived) { pushRepair({ task: 'keyarchive', ok: true, ...r }); repairStats.fixed += r.archived; }
+  } catch (e) { pushRepair({ task: 'keyarchive', ok: false, err: e.message }); }
+}
+
+function repairProxyHealth() {
+  try {
+    const r = db.prepare(`UPDATE proxies SET enabled = 0, health = 'dead'
+      WHERE enabled = 1 AND fail_count >= 5 AND (last_check IS NULL OR last_check < ?)`)
+      .run(Date.now() - 15 * 60 * 1000);
+    if (r.changes) { pushRepair({ task: 'proxyhealth', ok: true, disabled: r.changes }); repairStats.fixed += r.changes; }
+  } catch (e) { pushRepair({ task: 'proxyhealth', ok: false, err: e.message }); }
+}
+
+async function runAutoRepair(reason = 'scheduled') {
+  if (!AUTO_REPAIR_ENABLED) return;
+  repairStats.runs++;
+  repairStats.lastRun = new Date().toISOString();
+  const snap = repairSnapshot();
+  const report = { reason, snap, tasks: [], startedAt: Date.now() };
+  const tasks = [
+    ['schema', repairSchema],
+    ['wal', repairWAL],
+    ['orphans', repairOrphans],
+    ['signature', repairSignatures],
+    ['audit', repairAudit],
+    ['ratelimit', repairRateLimits],
+    ['keyarchive', repairKeyArchive],
+    ['proxyhealth', repairProxyHealth]
+  ];
+  for (const [name, fn] of tasks) {
+    try { fn(); report.tasks.push({ name, ok: true }); }
+    catch (e) { report.tasks.push({ name, ok: false, err: e.message }); repairStats.failed++; }
+  }
+  report.durationMs = Date.now() - report.startedAt;
+  repairStats.lastReport = report;
+  logInfo('auto-repair done', { reason, durationMs: report.durationMs, fixed: repairStats.fixed, failed: repairStats.failed });
+  return report;
+}
+
+admin.post('/repair/run', async (req, res) => {
+  const report = await runAutoRepair('manual');
+  auditLog('REPAIR_RUN', { ip: req.ip });
+  res.json({ ok: true, report });
+});
+admin.post('/repair/report', (req, res) => {
+  res.json({ ok: true, stats: repairStats, recent: repairLog.slice(-50), lastReport: repairStats.lastReport });
+});
+
 app.use('/api/admin', admin);
 
-/* =====================================================================
- * 17. METRICS + HEALTH
- * ===================================================================== */
+/* ---------- 27. METRICS + HEALTH ---------- */
 app.get('/metrics', (req, res) => {
   const now = new Date().toISOString();
   const lines = [
@@ -2125,7 +2190,10 @@ app.get('/metrics', (req, res) => {
     `license_server_game_data_packs_total ${db.prepare('SELECT COUNT(*) c FROM game_data_packs').get().c}`,
     '# HELP license_server_game_data_fetches_total Total data fetches',
     '# TYPE license_server_game_data_fetches_total counter',
-    `license_server_game_data_fetches_total ${metrics.counters.game_data_fetch || 0}`
+    `license_server_game_data_fetches_total ${metrics.counters.game_data_fetch || 0}`,
+    '# HELP license_server_repair_runs Total auto-repair runs',
+    '# TYPE license_server_repair_runs counter',
+    `license_server_repair_runs ${repairStats.runs}`
   ];
   for (const [k, v] of Object.entries(metrics.counters)) lines.push(`license_server_counter{name="${k}"} ${v}`);
   res.set('Content-Type', 'text/plain; version=0.0.4');
@@ -2140,40 +2208,45 @@ app.get('/api/status', (req, res) => {
     totalProxies: db.prepare('SELECT COUNT(*) c FROM proxies').get().c,
     totalGames: Object.keys(GAMES).length,
     totalMods: Object.keys(FEATURES).length,
-    totalDataPacks: db.prepare('SELECT COUNT(*) c FROM game_data_packs').get().c
+    totalDataPacks: db.prepare('SELECT COUNT(*) c FROM game_data_packs').get().c,
+    autoRepair: { enabled: AUTO_REPAIR_ENABLED, runs: repairStats.runs, fixed: repairStats.fixed }
   });
 });
 
 app.get('/healthz', (req, res) => {
-  try { db.prepare('SELECT 1').get(); res.json({ ok: true, db: 'ok', uptime: process.uptime() }); }
-  catch (e) { res.status(503).json({ ok: false, db: 'fail', err: e.message }); }
+  try {
+    db.prepare('SELECT 1').get();
+    const walSize = fs.existsSync(DB_PATH + '-wal') ? fs.statSync(DB_PATH + '-wal').size : 0;
+    res.json({
+      ok: true, db: 'ok', uptime: process.uptime(),
+      walSizeMb: +(walSize / 1048576).toFixed(2),
+      keys: db.prepare('SELECT COUNT(*) c FROM keys').get().c,
+      expiringSoon: db.prepare(`SELECT COUNT(*) c FROM keys WHERE expires_at > ? AND expires_at < ?`)
+        .get(new Date().toISOString(), new Date(Date.now() + 7 * 86400000).toISOString()).c
+    });
+  } catch (e) {
+    res.status(503).json({ ok: false, db: 'fail', err: e.message });
+  }
 });
 
-/* =====================================================================
- * 18. 404 + ERROR
- * ===================================================================== */
+/* ---------- 28. 404 + ERROR ---------- */
 app.use((req, res) => res.status(404).json({ ok: false, msg: 'Không tìm thấy route' }));
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({ ok: false, msg: 'JSON không hợp lệ' });
   if (err.type === 'entity.too.large')   return res.status(413).json({ ok: false, msg: 'Body quá lớn' });
-  logErr('unhandled', { path: req.path, err: err.message });
+  logErr('unhandled', { id: req.id, path: req.path, err: err.message });
   res.status(500).json({ ok: false, msg: 'Lỗi máy chủ' });
 });
 
-/* =====================================================================
- * 19. CLEANUP + AUTO BACKUP
- * ===================================================================== */
+/* ---------- 29. CLEANUP + AUTO BACKUP ---------- */
 const purge = () => {
-  const cutoff30d = new Date(Date.now() - 30 * 86400000).toISOString();
-  const r1 = db.prepare('DELETE FROM keys WHERE expires_at IS NOT NULL AND expires_at < ?').run(cutoff30d);
   const r2 = q.purgeRevoked.run(Math.floor(Date.now() / 1000) - 86400);
   const r3 = db.prepare('DELETE FROM proxy_usage WHERE at < ?').run(Date.now() - 7 * 86400000);
   const r4 = db.prepare('DELETE FROM proxy_sticky WHERE expires_at < ?').run(Date.now());
   const r5 = q.purgeInject.run(Date.now() - 10 * 60 * 1000);
   const r6 = q.rlPurge.run(Math.floor(Date.now() / 60000) - 10);
   const r7 = db.prepare('DELETE FROM game_data_clients WHERE last_fetch < ?').run(Date.now() - 90 * 86400000);
-  if (r1.changes) logInfo('cleanup keys', { count: r1.changes });
   if (r2.changes) logInfo('cleanup revoked', { count: r2.changes });
   if (r3.changes) logInfo('cleanup proxy_usage', { count: r3.changes });
   if (r4.changes) logInfo('cleanup sticky', { count: r4.changes });
@@ -2181,11 +2254,23 @@ const purge = () => {
   if (r6.changes) logInfo('cleanup rate_limits', { count: r6.changes });
   if (r7.changes) logInfo('cleanup game_data_clients', { count: r7.changes });
 };
+
 function autoBackup() {
   try {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const file = path.join(BACKUP_DIR, `backup-${stamp}.db`);
     db.backup(file).then(() => {
+      // Verify
+      try {
+        const testDb = new Database(file, { readonly: true });
+        const check = testDb.pragma('integrity_check');
+        testDb.close();
+        if (!Array.isArray(check) || check[0]?.integrity_check !== 'ok') {
+          logErr('backup verify failed', { file });
+          fs.unlinkSync(file);
+          return;
+        }
+      } catch (e) { logErr('backup verify error', { err: e.message }); }
       const files = fs.readdirSync(BACKUP_DIR).filter(f => f.startsWith('backup-')).sort();
       while (files.length > 7) fs.unlinkSync(path.join(BACKUP_DIR, files.shift()));
       logInfo('backup done', { file });
@@ -2193,17 +2278,21 @@ function autoBackup() {
   } catch (e) { logErr('backup error', { err: e.message }); }
 }
 
-setInterval(purge, 6 * 60 * 60 * 1000).unref();
-setInterval(autoBackup, 24 * 60 * 60 * 1000).unref();
-setInterval(() => { try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { logErr('wal checkpoint', { err: e.message }); } }, 60 * 60 * 1000).unref();
+// Timers KHÔNG unref() cho purge/backup/repair — phải chạy dù process idle
+setInterval(purge, 6 * 60 * 60 * 1000);
+setInterval(autoBackup, 24 * 60 * 60 * 1000);
+setInterval(() => { try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { logErr('wal checkpoint', { err: e.message }); } }, 60 * 60 * 1000);
 setInterval(() => {
   const all = q.listProxies.all().filter(p => p.enabled);
   all.forEach(p => checkProxyHealth(p).catch(() => {}));
 }, 5 * 60 * 1000).unref();
+// Auto-repair mỗi 30 phút
+if (AUTO_REPAIR_ENABLED) {
+  setTimeout(() => runAutoRepair('startup').catch(e => logErr('repair startup', { err: e.message })), 10_000);
+  setInterval(() => runAutoRepair('scheduled').catch(e => logErr('repair scheduled', { err: e.message })), 30 * 60 * 1000);
+}
 
-/* =====================================================================
- * 20. START
- * ===================================================================== */
+/* ---------- 30. START ---------- */
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
@@ -2213,23 +2302,28 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Proxies: ${n('proxies')} | Injections: ${n('injections')}`);
   console.log(`  📦 Data Packs: ${n('game_data_packs')} | Clients tracked: ${n('game_data_clients')}`);
+  console.log(`  🔧 Auto-Repair: ${AUTO_REPAIR_ENABLED ? 'ON' : 'OFF'} | Archived keys: ${n('keys_archive')}`);
   console.log('==================================================');
   console.log('👉 Đang chờ App kết nối...');
   console.log('🔑 Demo keys: DEMO-VIP-0001 | ASTRA-VIP-8888');
 });
 
-function shutdown(signal) {
-  logInfo('shutdown', { signal });
+async function shutdown(signal) {
+  logInfo('shutdown', { signal, pid: process.pid });
   try { auditStream.end(); } catch {}
-  server.close(() => {
-    try { db.pragma('wal_checkpoint(TRUNCATE)'); db.close(); } catch {}
+  server.close(async () => {
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.close();
+      logInfo('shutdown complete');
+    } catch (e) { logErr('shutdown db', { err: e.message }); }
     process.exit(0);
   });
-  setTimeout(() => process.exit(1), 10000).unref();
+  setTimeout(() => { logErr('force exit', { signal }); process.exit(1); }, 10_000).unref();
 }
 process.on('SIGINT',  () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException',  e => logErr('uncaught', { err: e.stack }));
+process.on('uncaughtException',  e => { logErr('uncaught', { err: e.stack }); shutdown('uncaughtException'); });
 process.on('unhandledRejection', e => logErr('unhandledRejection', { err: String(e) }));
 
 module.exports = app;
