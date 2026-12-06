@@ -211,6 +211,8 @@ input:checked+.slider:before{transform:translateX(22px)}
       <button id="aiMicBtn" onclick="startVoiceRecognition()" style="width:45px; height:45px; border-radius:50%; background:var(--red); border:none; color:#fff; font-size:18px; cursor:pointer;">🎙️</button>
       <input type="text" id="aiInputText" class="form-input" placeholder="Nhập tin nhắn..." style="margin:0; text-align:left; flex:1;" onkeypress="if(event.key==='Enter') sendAIMessage()">
       <button onclick="sendAIMessage()" style="width:45px; height:45px; border-radius:50%; background:var(--blue); border:none; color:#fff; font-size:18px; cursor:pointer;">➤</button>
+      <!-- NÚT LOA -->
+      <button id="aiSpeakerBtn" onclick="toggleAISpeaker()" style="width:45px; height:45px; border-radius:50%; background:rgba(76,175,80,.1); border:1px solid var(--green); color:var(--green); font-size:18px; cursor:pointer; margin-left:5px;">🔊</button>
     </div>
   </div>
 </div>
@@ -1888,6 +1890,7 @@ logEvent('info', 'Khởi tạo v6.0 hoàn tất');
 
 /* ============ BỔ SUNG: HỆ THỐNG TRỢ LÝ AI & GIỌNG NÓI ============ */
 let isAIOpen = false;
+let isSpeakerOn = true; // Mặc định bật loa
 
 function openAIAssistant() {
   document.getElementById('aiOverlay').classList.add('show');
@@ -1899,6 +1902,24 @@ function closeAIAssistant() {
   document.getElementById('aiOverlay').classList.remove('show');
   isAIOpen = false;
   if (window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+function toggleAISpeaker() {
+  isSpeakerOn = !isSpeakerOn;
+  const btn = document.getElementById('aiSpeakerBtn');
+  if (isSpeakerOn) {
+    btn.innerHTML = '🔊';
+    btn.style.color = 'var(--green)';
+    btn.style.background = 'rgba(76,175,80,.1)';
+    btn.style.borderColor = 'var(--green)';
+    toast('Đã bật âm thanh AI', 'success');
+  } else {
+    btn.innerHTML = '🔇';
+    btn.style.color = 'var(--muted)';
+    btn.style.background = 'var(--panel2)';
+    btn.style.borderColor = 'var(--border)';
+    toast('Đã tắt âm thanh AI', 'info');
+  }
 }
 
 async function sendAIMessage() {
@@ -1934,7 +1955,11 @@ async function sendAIMessage() {
     }
 
     appendAIChat('AI', data.reply, 'bot');
-    speakText(data.reply);
+    
+    // Đọc giọng nói nếu Loa đang bật
+    if (isSpeakerOn) {
+      speakText(data.reply);
+    }
 
     if (data.action && data.action.type === 'TOGGLE_MOD') {
       toast(`AI tự động ${data.action.enabled ? 'BẬT' : 'TẮT'} mod ${data.action.modId}`, 'info');
@@ -1963,13 +1988,14 @@ function speakText(text) {
   
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'vi-VN';
-  utterance.rate = 1.1;
-  utterance.pitch = 1.0;
+  utterance.rate = 1.0;
+  utterance.pitch = 1.1;
   
   const voices = window.speechSynthesis.getVoices();
-  const viVoice = voices.find(v => v.lang.includes('vi'));
+  const viVoice = voices.find(v => v.lang.includes('vi') || v.lang.includes('VI'));
   if (viVoice) utterance.voice = viVoice;
 
+  utterance.onerror = (e) => console.log('Speech Error:', e);
   window.speechSynthesis.speak(utterance);
 }
 
