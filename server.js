@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
- * License Server v7.5.0 — ASTRA GAME MOD EDITION (FULL + AI)
+ * License Server v7.6.0 — ASTRA GAME MOD EDITION (OMNIPOTENT AI)
  * ===================================================================== */
 
 require('express-async-errors');
@@ -27,7 +27,7 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '7.5.0';
+const VERSION  = '7.6.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
@@ -1631,7 +1631,7 @@ app.post('/api/game/data/ack', keyLimiter, validate(z.object({
 });
 
 /* =====================================================================
- * 14.6 AI ASSISTANT ROUTE (MỚI CẤY)
+ * 14.6 AI ASSISTANT ROUTE (TOÀN NĂNG)
  * ===================================================================== */
 app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
   const { key, message, context } = req.body;
@@ -1644,18 +1644,20 @@ app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
   if (!genAI) return res.status(500).json({ ok: false, msg: 'Server chưa cấu hình GEMINI_API_KEY' });
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash" });
     
-    // 3. Tạo nhân vật cho AI
+    // 3. Tạo nhân vật cho AI (Toàn năng)
     const systemPrompt = `
-      Bạn là ASTRA AI - Trợ lý ảo thông minh tích hợp trong ứng dụng Mod Game ASTRA.
-      Nhiệm vụ của bạn là hỗ trợ người chơi cấu hình Mod, giải đáp thắc mắc và hướng dẫn sử dụng.
-      Người dùng hiện tại có Gói: ${row.plan}. Hạn sử dụng Key: ${new Date(row.expires_at).toLocaleDateString('vi-VN')}.
-      Ngữ cảnh hiện tại của App: ${context || 'Người dùng đang ở màn hình chính'}.
+      Bạn là ASTRA AI - Trợ lý ảo siêu việt tích hợp trong ứng dụng ASTRA.
+      Bạn là một AI toàn năng, có thể trả lời mọi câu hỏi về mọi lĩnh vực: từ lập trình, toán học, kiến thức game, mẹo vặt cuộc sống, cho đến tư vấn tâm lý.
+      Hãy trả lời một cách thông minh, ngắn gọn, thân thiện và hữu ích nhất.
       
-      Hãy trả lời ngắn gọn, thân thiện, xưng "Tôi" và gọi người dùng là "Bạn".
-      Nếu người dùng muốn bật/tắt mod, hãy hướng dẫn họ ra lệnh bằng cú pháp: [ACTION:TOGGLE_MOD:mod_id:true/false] ở cuối câu trả lời.
-      (Ví dụ: "Tôi đã bật Aimbot cho bạn. [ACTION:TOGGLE_MOD:aimbot:true]")
+      TUY NHIÊN, bạn được cấp quyền điều khiển ứng dụng này. 
+      Nếu người dùng yêu cầu bật/tắt một Mod (ví dụ: "Bật Aimbot", "Tắt Wallhack"), hãy giải thích ngắn gọn và đính kèm mã lệnh ẩn ở cuối câu trả lời theo đúng định dạng sau:
+      [ACTION:TOGGLE_MOD:mod_id:true/false]
+      (Trong đó mod_id là: aimbot, wallhack, speed, antiban, fly, norecoil, magicbullet).
+      
+      Ngữ cảnh người dùng hiện tại: Gói ${row.plan}, đang ở game ${context || 'ngoài màn hình chính'}.
     `;
 
     // 4. Gửi câu hỏi
@@ -2263,13 +2265,13 @@ setInterval(() => {
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 License Server v${VERSION} (AI ASSISTANT EDITION)`);
+  console.log(`  🚀 License Server v${VERSION} (OMNIPOTENT AI EDITION)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
   console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Proxies: ${n('proxies')} | Injections: ${n('injections')}`);
   console.log(`  📦 Data Packs: ${n('game_data_packs')} | Clients tracked: ${n('game_data_clients')}`);
-  console.log(`  🧠 AI Status: ${genAI ? 'ONLINE (Gemini)' : 'OFFLINE (Thiếu GEMINI_API_KEY)'}`);
+  console.log(`  🧠 AI Status: ${genAI ? 'ONLINE (Gemini Omni)' : 'OFFLINE (Thiếu GEMINI_API_KEY)'}`);
   console.log('==================================================');
 });
 
@@ -2288,4 +2290,3 @@ process.on('uncaughtException',  e => logErr('uncaught', { err: e.stack }));
 process.on('unhandledRejection', e => logErr('unhandledRejection', { err: String(e) }));
 
 module.exports = app;
- 
