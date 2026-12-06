@@ -1,10 +1,6 @@
 'use strict';
 /* =====================================================================
- * License Server v7.0.0 — ASTRA GAME MOD EDITION (REMOTE DATA)
- * =====================================================================
- * - Fix: TABLE_COLUMNS, audit rotate, cmpVersion, requireAuth, whitelist
- * - Add: Remote Game Data packs (per game, per device override, rollout)
- * - Add: /api/logout, /api/key/info, per-key rate limit, HSTS
+ * License Server v7.5.0 — ASTRA GAME MOD EDITION (FULL + AI)
  * ===================================================================== */
 
 require('express-async-errors');
@@ -25,15 +21,19 @@ const jwt         = require('jsonwebtoken');
 const Database    = require('better-sqlite3');
 const { z }       = require('zod');
 
+// --- THÊM THƯ VIỆN AI ---
+const { GoogleGenerativeAI } = require("@google/generative-ai");
+
 /* =====================================================================
  * 0. CONFIG
  * ===================================================================== */
-const VERSION  = '7.0.0';
+const VERSION  = '7.5.0';
 const PORT     = Number(process.env.PORT) || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET;
 const TOKEN_SECRET = process.env.TOKEN_SECRET;
+const GEMINI_KEY   = process.env.GEMINI_API_KEY;
 const ACCESS_TTL   = process.env.ACCESS_TTL  || '12h';
 const REFRESH_TTL  = process.env.REFRESH_TTL || '30d';
 const DB_PATH      = process.env.DB_PATH || path.join(__dirname, 'data.db');
@@ -42,10 +42,7 @@ const BACKUP_DIR   = process.env.BACKUP_DIR || path.join(LOG_DIR, 'backups');
 const AUDIT_FILE   = path.join(LOG_DIR, 'audit.log');
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 
-const WEAK_SECRETS = new Set([
-  'MySuperSecretAdminKey2024',
-  'MySuperSecretTokenKey2024ForJWTSigning'
-]);
+const WEAK_SECRETS = new Set(['MySuperSecretAdminKey2024', 'MySuperSecretTokenKey2024ForJWTSigning']);
 function fatal(msg) { console.error('FATAL:', msg); process.exit(1); }
 if (NODE_ENV === 'production') {
   if (!ADMIN_SECRET) fatal('ADMIN_SECRET bắt buộc trong production');
@@ -63,6 +60,10 @@ if (!TOKEN_SECRET || WEAK_SECRETS.has(TOKEN_SECRET)) {
 }
 if (process.env.ADMIN_SECRET.length < 16) fatal('ADMIN_SECRET phải >= 16 ký tự');
 if (process.env.TOKEN_SECRET.length < 32) fatal('TOKEN_SECRET phải >= 32 ký tự');
+
+// Khởi tạo não bộ AI
+const genAI = GEMINI_KEY ? new GoogleGenerativeAI(GEMINI_KEY) : null;
+
 [LOG_DIR, BACKUP_DIR].forEach(d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); });
 
 /* =====================================================================
@@ -279,10 +280,8 @@ const TABLE_COLUMNS = {
   announcements:   ['id','title','body','level','target','starts_at','expires_at','created_at'],
   app_versions:    ['id','platform','version','download_url','notes','force_update','min_supported','created_at'],
   kill_switch:     ['id','reason','enabled','created_at'],
-  game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at'],
-  aim_training_profiles: ['device_id', 'config', 'updated_at']
+  game_data_packs: ['id','game','version','channel','payload','signature','min_plan','enabled','rollout_percent','notes','created_at']
 };
-// Các bảng KHÔNG backup (log/telemetry): injections, crash_reports, mod_usage, proxy_usage, proxy_sticky, game_data_clients, rate_limits, game_data_overrides
 
 const q = {
   getKey:       db.prepare('SELECT * FROM keys WHERE key = ?'),
@@ -409,7 +408,7 @@ class JtiCache {
 const jtiCache = new JtiCache();
 
 /* =====================================================================
- * 4. AUDIT STREAM (fixed rotate)
+ * 4. AUDIT STREAM
  * ===================================================================== */
 const AUDIT_MAX_SIZE  = 10 * 1024 * 1024;
 const AUDIT_MAX_FILES = 5;
@@ -440,6 +439,7 @@ function auditLog(action, data) {
     if (auditBytes > AUDIT_MAX_SIZE) rotateAuditIfNeeded();
   } catch (e) { logErr('audit write', { err: e.message }); }
 }
+
 /* =====================================================================
  * 5. UTIL + GAME MOD CATALOG
  * ===================================================================== */
@@ -458,26 +458,26 @@ const GAMES = {
 };
 
 const FEATURES = {
-  basic:        { plan: 'FREE', description: 'Tính năng cơ bản',  category: 'core', games: [] },
-  analytics:    { plan: 'PRO',  description: 'Thống kê nâng cao', category: 'core', games: [] },
-  export:       { plan: 'PRO',  description: 'Xuất dữ liệu',      category: 'core', games: [] },
-  priority:     { plan: 'VIP',  description: 'Hỗ trợ ưu tiên',    category: 'core', games: [] },
-  advanced:     { plan: 'VIP',  description: 'Công cụ nâng cao',  category: 'core', games: [] },
-  proxy_http:   { plan: 'PRO',  description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
-  proxy_socks:  { plan: 'VIP',  description: 'SOCKS5 relay',            category: 'proxy', games: [] },
-  proxy_rotate: { plan: 'VIP',  description: 'Rotate upstream pool',    category: 'proxy', games: [] },
-  speed:       { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
-  wallhack:    { plan: 'PRO',  description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
-  aimbot:      { plan: 'VIP',  description: 'Aimbot tự động', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
-  norecoil:    { plan: 'PRO',  description: 'No Recoil', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } } },
-  magicbullet: { plan: 'VIP',  description: 'Magic Bullet', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: {} },
-  fly:         { plan: 'VIP',  description: 'Fly Hack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } } },
-  antiban:     { plan: 'PRO',  description: 'Anti-Ban', category: 'security', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { aggressive: { type: 'boolean', default: true } } },
-  esp:         { plan: 'PRO',  description: 'ESP / Xuyên thấu', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } } },
-  fastfire:    { plan: 'PRO',  description: 'Fast Fire Rate', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } } },
-  zoom:        { plan: 'FREE', description: 'Zoom Xa', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } } },
-  radar:       { plan: 'VIP',  description: 'Radar Mini-map', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { showEnemy: { type: 'boolean', default: true } } },
-  unlockall:   { plan: 'VIP',  description: 'Unlock All Skin', category: 'cosmetic', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','mlbb','com.mobile.legends','lolm'], configSchema: { allSkins: { type: 'boolean', default: true } } }
+  basic: { plan: 'FREE', description: 'Tính năng cơ bản', category: 'core', games: [] },
+  analytics: { plan: 'PRO', description: 'Thống kê nâng cao', category: 'core', games: [] },
+  export: { plan: 'PRO', description: 'Xuất dữ liệu', category: 'core', games: [] },
+  priority: { plan: 'VIP', description: 'Hỗ trợ ưu tiên', category: 'core', games: [] },
+  advanced: { plan: 'VIP', description: 'Công cụ nâng cao', category: 'core', games: [] },
+  proxy_http: { plan: 'PRO', description: 'Forward HTTP/HTTPS proxy', category: 'proxy', games: [] },
+  proxy_socks: { plan: 'VIP', description: 'SOCKS5 relay', category: 'proxy', games: [] },
+  proxy_rotate: { plan: 'VIP', description: 'Rotate upstream pool', category: 'proxy', games: [] },
+  speed: { plan: 'FREE', description: 'Speedhack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { speed: { type: 'number', min: 1, max: 10, default: 2 } } },
+  wallhack: { plan: 'PRO', description: 'Wallhack / Xuyên tường', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { color: { type: 'string', default: '#ff0000' }, opacity: { type: 'number', min: 0, max: 1, default: 0.7 } } },
+  aimbot: { plan: 'VIP', description: 'Aimbot tự động', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { fov: { type: 'number', min: 10, max: 360, default: 90 }, smooth: { type: 'number', min: 0, max: 1, default: 0.5 }, targetPart: { type: 'string', enum: ['head','body','auto'], default: 'head' } } },
+  norecoil: { plan: 'PRO', description: 'No Recoil', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { strength: { type: 'number', min: 0, max: 100, default: 100 } } },
+  magicbullet: { plan: 'VIP', description: 'Magic Bullet', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: {} },
+  fly: { plan: 'VIP', description: 'Fly Hack', category: 'movement', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { height: { type: 'number', min: 1, max: 1000, default: 100 } } },
+  antiban: { plan: 'PRO', description: 'Anti-Ban', category: 'security', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { aggressive: { type: 'boolean', default: true } } },
+  esp: { plan: 'PRO', description: 'ESP / Xuyên thấu', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends'], configSchema: { box: { type: 'boolean', default: true }, name: { type: 'boolean', default: true }, distance: { type: 'boolean', default: true } } },
+  fastfire: { plan: 'PRO', description: 'Fast Fire Rate', category: 'combat', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { multiplier: { type: 'number', min: 1, max: 5, default: 2 } } },
+  zoom: { plan: 'FREE', description: 'Zoom Xa', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm','mlbb','com.mobile.legends','lolm'], configSchema: { level: { type: 'number', min: 1, max: 8, default: 3 } } },
+  radar: { plan: 'VIP', description: 'Radar Mini-map', category: 'visual', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','pubgm','com.tencent.ig','codm'], configSchema: { showEnemy: { type: 'boolean', default: true } } },
+  unlockall: { plan: 'VIP', description: 'Unlock All Skin', category: 'cosmetic', games: ['freefire','com.garena.game.kgvn','com.dts.freefireth','mlbb','com.mobile.legends','lolm'], configSchema: { allSkins: { type: 'boolean', default: true } } }
 };
 
 const MODS_BY_GAME = {};
@@ -701,6 +701,13 @@ const S = {
     channel: z.enum(['stable','beta','dev']).default('stable'),
     currentVersion: z.coerce.number().int().min(0).default(0),
     deviceId: z.string().max(64).optional()
+  }),
+
+  // ===== AI =====
+  aiChat: z.object({
+    key: keySchema,
+    message: z.string().min(1).max(1000),
+    context: z.string().max(500).optional()
   })
 };
 
@@ -861,7 +868,6 @@ app.use(helmet({
 }));
 app.use(compression());
 
-// Header version
 app.use((req, res, next) => { res.set('X-Server-Version', VERSION); next(); });
 
 app.use(express.static(__dirname));
@@ -889,7 +895,6 @@ const keyLimiter   = limiter(60 * 1000, 100, 'Quá nhiều lần thử');
 const adminLimiter = limiter(60 * 1000, 60, 'Quá nhiều request admin');
 const proxyLimiter = limiter(60 * 1000, 60, 'Quá nhiều request proxy');
 
-// Per-key rate limit (ngoài IP)
 const keyRateMap = new Map();
 function keyRate(key, windowMs = 60000, max = 120) {
   const now = Date.now();
@@ -927,7 +932,6 @@ function requireAuth(req, res, next) {
   if (!row) return res.status(status).json({ ok: false, msg });
   if (row.iccid && row.meid) {
     const deviceId = makeDeviceId(row.iccid, row.meid);
-    // FIX: token PHẢI khớp device hiện tại (kể cả token cũ 'UNBOUND_DEVICE' cũng bị từ chối)
     if (payload.d !== deviceId) return res.status(401).json({ ok: false, msg: 'Thiết bị đã thay đổi' });
     req.deviceId = deviceId;
   } else {
@@ -939,6 +943,7 @@ function requireAuth(req, res, next) {
 }
 
 function resolveDeviceId(row) { return makeDeviceId(row.iccid, row.meid) || ('UNBOUND_' + row.key); }
+
 /* =====================================================================
  * 9. AUTH / KEY
  * ===================================================================== */
@@ -1031,7 +1036,6 @@ app.post('/api/revoke', requireAuth, validate(S.revoke), (req, res) => {
   } catch { return res.status(400).json({ ok: false, msg: 'Token không hợp lệ' }); }
 });
 
-// NEW v7: logout — revoke cả access + refresh
 app.post('/api/logout', requireAuth, validate(S.logout), (req, res) => {
   try {
     const p = jwt.verify(req.body.refreshToken, process.env.TOKEN_SECRET, { algorithms: ['HS256'] });
@@ -1043,7 +1047,6 @@ app.post('/api/logout', requireAuth, validate(S.logout), (req, res) => {
   } catch { res.status(400).json({ ok: false, msg: 'Refresh token không hợp lệ' }); }
 });
 
-// NEW v7: key info nhanh (không token)
 app.post('/api/key/info', keyLimiter, validate(S.key), (req, res) => {
   const { row, status, msg } = lookupKey(req.body.key);
   if (!row) return res.status(status).json({ ok: false, msg });
@@ -1241,6 +1244,7 @@ app.get('/api/config/load', requireAuth, (req, res) => {
   if (!row) return res.json({ ok: true, config: null, msg: 'Chưa có config' });
   res.json({ ok: true, config: JSON.parse(row.config), updatedAt: row.updated_at });
 });
+
 /* =====================================================================
  * 14. COMPAT ROUTES (key-in-body)
  * ===================================================================== */
@@ -1627,6 +1631,56 @@ app.post('/api/game/data/ack', keyLimiter, validate(z.object({
 });
 
 /* =====================================================================
+ * 14.6 AI ASSISTANT ROUTE (MỚI CẤY)
+ * ===================================================================== */
+app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
+  const { key, message, context } = req.body;
+  
+  // 1. Check key
+  const { row, status, msg } = lookupKey(key);
+  if (!row) return res.status(status).json({ ok: false, msg });
+
+  // 2. Check API key
+  if (!genAI) return res.status(500).json({ ok: false, msg: 'Server chưa cấu hình GEMINI_API_KEY' });
+
+  try {
+    const model = genAI.getGenerativeModel({ model: "gemini-pro" });
+    
+    // 3. Tạo nhân vật cho AI
+    const systemPrompt = `
+      Bạn là ASTRA AI - Trợ lý ảo thông minh tích hợp trong ứng dụng Mod Game ASTRA.
+      Nhiệm vụ của bạn là hỗ trợ người chơi cấu hình Mod, giải đáp thắc mắc và hướng dẫn sử dụng.
+      Người dùng hiện tại có Gói: ${row.plan}. Hạn sử dụng Key: ${new Date(row.expires_at).toLocaleDateString('vi-VN')}.
+      Ngữ cảnh hiện tại của App: ${context || 'Người dùng đang ở màn hình chính'}.
+      
+      Hãy trả lời ngắn gọn, thân thiện, xưng "Tôi" và gọi người dùng là "Bạn".
+      Nếu người dùng muốn bật/tắt mod, hãy hướng dẫn họ ra lệnh bằng cú pháp: [ACTION:TOGGLE_MOD:mod_id:true/false] ở cuối câu trả lời.
+      (Ví dụ: "Tôi đã bật Aimbot cho bạn. [ACTION:TOGGLE_MOD:aimbot:true]")
+    `;
+
+    // 4. Gửi câu hỏi
+    const result = await model.generateContent(`${systemPrompt}\n\nNgười dùng hỏi: ${message}`);
+    const response = await result.response;
+    let replyText = response.text();
+
+    // 5. Phân tích lệnh
+    let action = null;
+    const actionMatch = replyText.match(/\[ACTION:TOGGLE_MOD:(.*?):(true|false)\]/);
+    if (actionMatch) {
+      action = { type: 'TOGGLE_MOD', modId: actionMatch[1], enabled: actionMatch[2] === 'true' };
+      replyText = replyText.replace(actionMatch[0], '').trim(); 
+    }
+
+    auditLog('AI_CHAT', { ip: req.ip, key: row.key, msg_len: message.length });
+    res.json({ ok: true, reply: replyText, action });
+
+  } catch (error) {
+    logErr('AI Error', { err: error.message });
+    res.status(500).json({ ok: false, msg: 'Trợ lý AI đang bận, vui lòng thử lại sau.' });
+  }
+});
+
+/* =====================================================================
  * 15. PROXY ROUTES
  * ===================================================================== */
 function ipToInt(s) { return s.split('.').reduce((a, o) => (a << 8) + Number(o), 0) >>> 0; }
@@ -1695,6 +1749,7 @@ app.post('/api/proxy/my-ip', proxyLimiter, async (req, res) => {
     res.json({ ok: true, proxyId: proxy.id, ip: r.body.toString('utf8') });
   } catch (e) { res.status(502).json({ ok: false, msg: e.message }); }
 });
+
 /* =====================================================================
  * 16. ADMIN
  * ===================================================================== */
@@ -1916,7 +1971,6 @@ admin.post('/proxy/usage', validate(z.object({ key: keySchema, limit: limitSchem
   res.json({ ok: true, total: rows.length, usage: rows });
 });
 
-/* ----- PRESET ADMIN (validated) ----- */
 admin.post('/preset/add', validate(S.presetAdd), (req, res) => {
   const b = req.body;
   if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại: ' + b.game });
@@ -1939,7 +1993,6 @@ admin.post('/preset/delete', validate(S.presetDelete), (req, res) => {
   res.json({ ok: true, removed: r.changes });
 });
 
-/* ----- ANNOUNCEMENT ADMIN ----- */
 admin.post('/announcement/add', validate(S.annAdd), (req, res) => {
   const b = req.body;
   const id = 'A-' + crypto.randomBytes(6).toString('hex');
@@ -1956,7 +2009,6 @@ admin.post('/announcement/delete', validate(S.annDelete), (req, res) => {
   res.json({ ok: true, removed: r.changes });
 });
 
-/* ----- APP VERSION + KILLSWITCH + CRASH ----- */
 admin.post('/app-version/add', validate(S.appVersionAdd), (req, res) => {
   const b = req.body;
   try {
@@ -1983,7 +2035,7 @@ admin.post('/crash/list', validate(z.object({ limit: limitSchema(100, 500) })), 
   res.json({ ok: true, total: rows.length, crashes: rows.map(c => ({ id: c.id, key: c.key, deviceId: c.device_id, appVersion: c.app_version, game: c.game, stack: c.stack, context: c.context ? JSON.parse(c.context) : null, createdAt: c.created_at })) });
 });
 
-/* ===== REMOTE GAME DATA ADMIN (v7) ===== */
+/* ===== REMOTE GAME DATA ADMIN ===== */
 admin.post('/game-data/add', validate(S.gdpAdd), (req, res) => {
   const b = req.body;
   if (!GAMES[b.game]) return res.status(400).json({ ok: false, msg: 'Game không tồn tại' });
@@ -2081,7 +2133,11 @@ admin.post('/game-data/clients', validate(z.object({
     .all(req.body.game, req.body.limit);
   res.json({
     ok: true, total: rows.length,
-    clients: rows.map(c => ({ deviceId: c.device_id, channel: c.channel, currentVersion: c.current_version, lastFetch: c.last_fetch, fetchCount: c.fetch_count }))
+    clients: rows.map(c => ({
+      deviceId: c.device_id, channel: c.channel,
+      currentVersion: c.current_version,
+      lastFetch: c.last_fetch, fetchCount: c.fetch_count
+    }))
   });
 });
 
@@ -2207,15 +2263,14 @@ setInterval(() => {
 const server = app.listen(PORT, '0.0.0.0', () => {
   const n = t => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
   console.log('==================================================');
-  console.log(`  🚀 License Server v${VERSION} (ASTRA GAME MOD EDITION)`);
+  console.log(`  🚀 License Server v${VERSION} (AI ASSISTANT EDITION)`);
   console.log(`  📡 Port: ${PORT} | Env: ${NODE_ENV}`);
   console.log(`  💾 DB: ${DB_PATH}`);
   console.log(`  🎮 Games: ${Object.keys(GAMES).length} | Mods: ${Object.keys(FEATURES).length}`);
   console.log(`  📊 Keys: ${n('keys')} | Matches: ${n('matches')} | Proxies: ${n('proxies')} | Injections: ${n('injections')}`);
   console.log(`  📦 Data Packs: ${n('game_data_packs')} | Clients tracked: ${n('game_data_clients')}`);
+  console.log(`  🧠 AI Status: ${genAI ? 'ONLINE (Gemini)' : 'OFFLINE (Thiếu GEMINI_API_KEY)'}`);
   console.log('==================================================');
-  console.log('👉 Đang chờ App kết nối...');
-  console.log('🔑 Demo keys: DEMO-VIP-0001 | ASTRA-VIP-8888');
 });
 
 function shutdown(signal) {
@@ -2233,3 +2288,4 @@ process.on('uncaughtException',  e => logErr('uncaught', { err: e.stack }));
 process.on('unhandledRejection', e => logErr('unhandledRejection', { err: String(e) }));
 
 module.exports = app;
+ 
