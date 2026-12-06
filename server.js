@@ -1644,7 +1644,7 @@ app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
   if (!genAI) return res.status(500).json({ ok: false, msg: 'Server chưa cấu hình GEMINI_API_KEY' });
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
     
     // 3. Tạo nhân vật cho AI
     const systemPrompt = `
