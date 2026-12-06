@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050505">
-<title>ASTRA CLIENT - NOX v7.0</title>
+<title>ASTRA CLIENT - NOX v6.0 (AI)</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
@@ -174,6 +174,12 @@ input:checked+.slider:before{transform:translateX(22px)}
 .x-pal-item{display:block;width:100%;text-align:left;margin-top:6px}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* AI ASSISTANT STYLES */
+#aiAssistantBtn{position:fixed;bottom:100px;left:15px;width:50px;height:50px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#0055ff);color:#fff;border:none;font-size:24px;cursor:pointer;box-shadow:0 4px 20px rgba(0,229,255,.5);z-index:95;display:flex;align-items:center;justify-content:center;transition:.3s;}
+#aiAssistantBtn:active{transform:scale(.9)}
+#aiChatBox{flex:1; padding:15px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; font-size:14px;}
+.ai-msg-user{background:var(--blue); color:#fff; padding:10px; border-radius:10px; border-top-right-radius:0; align-self:flex-end; max-width:80%;}
+.ai-msg-bot{background:rgba(0,229,255,.1); border:1px solid #00e5ff; color:var(--text); padding:10px; border-radius:10px; border-top-left-radius:0; align-self:flex-start; max-width:80%;}
 </style>
 </head>
 <body data-theme="dark">
@@ -187,6 +193,27 @@ input:checked+.slider:before{transform:translateX(22px)}
 <div id="aimPreview"></div>
 <div id="debugConsole"></div>
 <button id="quickAction" onclick="quickActionTap()">⚡</button>
+
+<!-- NÚT AI NỔI -->
+<div id="aiAssistantBtn" onclick="openAIAssistant()">🤖</div>
+
+<!-- KHUNG CHAT AI -->
+<div id="aiOverlay" class="x-ov" style="z-index:100005;">
+  <div class="modal-box" style="padding:0; overflow:hidden; display:flex; flex-direction:column; height:80vh;">
+    <div style="background:var(--panel2); padding:15px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border);">
+      <div style="font-family:Orbitron; font-weight:bold; color:#00e5ff;">🤖 ASTRA AI</div>
+      <button onclick="closeAIAssistant()" style="background:none; border:none; color:var(--muted); font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <div id="aiChatBox">
+      <div class="ai-msg-bot">Xin chào! Tôi là ASTRA AI. Tôi có thể giúp gì cho bạn hôm nay? Bạn có thể nói hoặc gõ lệnh nhé!</div>
+    </div>
+    <div style="padding:15px; background:var(--panel2); border-top:1px solid var(--border); display:flex; gap:10px;">
+      <button id="aiMicBtn" onclick="startVoiceRecognition()" style="width:45px; height:45px; border-radius:50%; background:var(--red); border:none; color:#fff; font-size:18px; cursor:pointer;">🎙️</button>
+      <input type="text" id="aiInputText" class="form-input" placeholder="Nhập tin nhắn..." style="margin:0; text-align:left; flex:1;" onkeypress="if(event.key==='Enter') sendAIMessage()">
+      <button onclick="sendAIMessage()" style="width:45px; height:45px; border-radius:50%; background:var(--blue); border:none; color:#fff; font-size:18px; cursor:pointer;">➤</button>
+    </div>
+  </div>
+</div>
 
 <!-- PAGE 1: LOGIN -->
 <div id="page1" class="page active">
@@ -330,7 +357,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <p style="font-size:13px;color:#ccc">Trạng thái: <span style="color:var(--green)" id="panelStatus">Sẵn sàng</span></p>
 </div>
 <div style="margin-bottom:15px">
-<!-- REMOTE DATA PACK CARD MỚI -->
+<!-- REMOTE DATA PACK CARD -->
 <div id="remoteDataCard" style="display:none; background:rgba(76,175,80,.1); border:1px solid var(--green); border-radius:10px; padding:12px; margin-bottom:10px;">
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <div>
@@ -340,7 +367,6 @@ input:checked+.slider:before{transform:translateX(22px)}
     <label class="switch" style="transform:scale(0.8)"><input type="checkbox" id="remoteDataToggle" onchange="toggleRemotePack(this.checked)"><span class="slider"></span></label>
   </div>
 </div>
-<!-- HẾT REMOTE DATA PACK CARD -->
 
 <button class="preset-btn" onclick="showPresetSheet()">📁 Presets</button>
 <button class="preset-btn" onclick="syncConfig()" style="border-color:var(--blue);color:var(--blue)">☁️ Sync config lên server</button>
@@ -416,7 +442,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 </div>
 </div>
 
-<!-- PAGE 8: ADMIN (ẩn, dùng Ctrl+Shift+A) -->
+<!-- PAGE 8: ADMIN (ẩn) -->
 <div id="page8" class="page">
 <header><button class="btn-header" onclick="navTo('page2')">← QUAY LẠI</button><div class="logo-text">ADMIN</div><button class="btn-header" onclick="adminRefresh()">🔄</button></header>
 <div class="content-padded">
@@ -485,8 +511,7 @@ input:checked+.slider:before{transform:translateX(22px)}
 <script>
 'use strict';
 const SERVER_URL ='https://astra-sever.onrender.com';
-// Thay đổi TOKEN_SECRET này cho giống bên Server
-const TOKEN_SECRET = "z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3h2g1f0e9d8c7b6a5"; 
+const TOKEN_SECRET = "Mã_TOKEN_SECRET_CỦA_BẠN_Ở_RENDER"; 
 
 const ICONS = {
 iconAppLogo:'<svg viewBox="0 0 100 100"><defs><linearGradient id="lgA" x1="50" y1="5" x2="50" y2="95" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF"/><stop offset="1" stop-color="#6a8cff"/></linearGradient></defs><path d="M50 8L94 90H76L50 42L24 90H6L50 8Z" fill="url(#lgA)" stroke="none"/><path d="M50 58L62 80H38L50 58Z" fill="#050505"/></svg>',
@@ -662,23 +687,23 @@ async function fetchWithRetry(url, opt, retries = AppState.MAX_RETRY, backoff = 
 }
 
 const MOD_REGISTRY = {
-  aimbot:      { id:'aimbot',      name:'Aimbot',      nameVi:'Tự động ngắm',  category:'combat',     icon:'🎯', minPlan:'VIP',  options:{ fov:{type:'range',label:'FOV',min:10,max:360,default:90,unit:'°'}, smooth:{type:'range',label:'Smooth',min:1,max:100,default:50,unit:'%'}, bone:{type:'select',label:'Bone',options:['head','chest','body'],default:'head'} } },
-  wallhack:    { id:'wallhack',    name:'Wallhack',    nameVi:'Xuyên tường',   category:'visual',     icon:'👁️', minPlan:'PRO',  options:{ box:{type:'toggle',label:'Box ESP',default:true}, distance:{type:'toggle',label:'KC',default:true}, health:{type:'toggle',label:'Máu',default:true} } },
-  speed:       { id:'speed',       name:'Speedhack',   nameVi:'Chạy nhanh',    category:'movement',   icon:'⚡', minPlan:'FREE', options:{ multiplier:{type:'range',label:'Tốc độ',min:1,max:5,step:0.1,default:1.5,unit:'x'} } },
-  antiban:     { id:'antiban',     name:'Anti-Ban',    nameVi:'Chống quét',    category:'protection', icon:'🛡️', minPlan:'PRO',  options:{ level:{type:'select',label:'Mức độ',options:['low','medium','high'],default:'medium'} } },
-  fly:         { id:'fly',         name:'Fly Hack',    nameVi:'Bay lượn',      category:'movement',   icon:'🪂', minPlan:'VIP',  options:{ height:{type:'range',label:'Độ cao',min:1,max:100,default:20,unit:'m'} } },
-  norecoil:    { id:'norecoil',    name:'No Recoil',   nameVi:'Không giật',    category:'combat',     icon:'🔫', minPlan:'PRO',  options:{ strength:{type:'range',label:'Giảm giật',min:0,max:100,default:80,unit:'%'} } },
-  magicbullet: { id:'magicbullet', name:'Magic Bullet',nameVi:'Đạn thần',      category:'combat',     icon:'✨', minPlan:'VIP',  options:{ radius:{type:'range',label:'Bán kính',min:10,max:500,default:100} } }
+  aimbot: { id:'aimbot', name:'Aimbot', nameVi:'Tự động ngắm', category:'combat', icon:'🎯', minPlan:'VIP', options:{ fov:{type:'range',label:'FOV',min:10,max:360,default:90,unit:'°'}, smooth:{type:'range',label:'Smooth',min:1,max:100,default:50,unit:'%'}, bone:{type:'select',label:'Bone',options:['head','chest','body'],default:'head'} } },
+  wallhack: { id:'wallhack', name:'Wallhack', nameVi:'Xuyên tường', category:'visual', icon:'👁️', minPlan:'PRO', options:{ box:{type:'toggle',label:'Box ESP',default:true}, distance:{type:'toggle',label:'KC',default:true}, health:{type:'toggle',label:'Máu',default:true} } },
+  speed: { id:'speed', name:'Speedhack', nameVi:'Chạy nhanh', category:'movement', icon:'⚡', minPlan:'FREE', options:{ multiplier:{type:'range',label:'Tốc độ',min:1,max:5,step:0.1,default:1.5,unit:'x'} } },
+  antiban: { id:'antiban', name:'Anti-Ban', nameVi:'Chống quét', category:'protection', icon:'🛡️', minPlan:'PRO', options:{ level:{type:'select',label:'Mức độ',options:['low','medium','high'],default:'medium'} } },
+  fly: { id:'fly', name:'Fly Hack', nameVi:'Bay lượn', category:'movement', icon:'🪂', minPlan:'VIP', options:{ height:{type:'range',label:'Độ cao',min:1,max:100,default:20,unit:'m'} } },
+  norecoil: { id:'norecoil', name:'No Recoil', nameVi:'Không giật', category:'combat', icon:'🔫', minPlan:'PRO', options:{ strength:{type:'range',label:'Giảm giật',min:0,max:100,default:80,unit:'%'} } },
+  magicbullet: { id:'magicbullet', name:'Magic Bullet', nameVi:'Đạn thần', category:'combat', icon:'✨', minPlan:'VIP', options:{ radius:{type:'range',label:'Bán kính',min:10,max:500,default:100} } }
 };
 const PLAN_RANK = { FREE: 0, PRO: 1, VIP: 2 };
 function getModsForPlan(plan) { const r = PLAN_RANK[plan] ?? 0; return Object.values(MOD_REGISTRY).filter(m => r >= PLAN_RANK[m.minPlan]); }
 function getModsByCategory(cat) { return Object.values(MOD_REGISTRY).filter(m => m.category === cat); }
 
 const GAME_LIBRARY = {
-  'com.garena.game.kgvn':     { name:'Free Fire VN',   package:'com.garena.game.kgvn',     iosScheme:'freefire://',       androidScheme:'freefire',       icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true },
-  'com.garena.game.lienquan': { name:'Liên Quân',      package:'com.garena.game.lienquan', iosScheme:'lienquanmobile://', androidScheme:'lienquanmobile', icon:'⚔️', color:'linear-gradient(135deg,#00c6ff,#0072ff)', supported:true },
-  'com.tencent.ig':           { name:'PUBG Mobile',    package:'com.tencent.ig',           iosScheme:'pubgmobile://',     androidScheme:'pubgmobile',     icon:'🎯', color:'linear-gradient(135deg,#f7971e,#ffd200)', supported:true },
-  'com.dts.freefireth':       { name:'Free Fire MAX',  package:'com.dts.freefireth',       iosScheme:'freefiremax://',    androidScheme:'freefiremax',    icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true }
+  'com.garena.game.kgvn': { name:'Free Fire VN', package:'com.garena.game.kgvn', iosScheme:'freefire://', androidScheme:'freefire', icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true },
+  'com.garena.game.lienquan': { name:'Liên Quân', package:'com.garena.game.lienquan', iosScheme:'lienquanmobile://', androidScheme:'lienquanmobile', icon:'⚔️', color:'linear-gradient(135deg,#00c6ff,#0072ff)', supported:true },
+  'com.tencent.ig': { name:'PUBG Mobile', package:'com.tencent.ig', iosScheme:'pubgmobile://', androidScheme:'pubgmobile', icon:'🎯', color:'linear-gradient(135deg,#f7971e,#ffd200)', supported:true },
+  'com.dts.freefireth': { name:'Free Fire MAX', package:'com.dts.freefireth', iosScheme:'freefiremax://', androidScheme:'freefiremax', icon:'🔥', color:'linear-gradient(135deg,#ff416c,#ff4b2b)', supported:true }
 };
 function renderGameList() {
   const c = $('gameList'); if (!c) return;
@@ -1062,7 +1087,6 @@ async function syncGameData() {
     });
 
     if (res.status === 304) {
-      // Nếu đã là mới nhất, vẫn phải hiển thị thẻ data cũ (nếu có lưu)
       const savedPayload = Storage.getJSON('astra_payload_' + game, null);
       if (savedPayload) {
         AppState.currentRemotePack = savedPayload;
@@ -1075,14 +1099,9 @@ async function syncGameData() {
     if (!data.ok || !data.update) return;
 
     if (data.pack && data.pack.payload) {
-      // Mặc định gói mới tải về sẽ ở trạng thái Tắt (false) để người dùng tự chọn
       const packInfo = { version: data.pack.version, payload: data.pack.payload, enabled: false };
-      
-      // Lưu vào bộ nhớ tạm
       Storage.setJSON('astra_payload_' + game, packInfo);
       Storage.set('astra_data_version_' + game, data.pack.version);
-      
-      // Hiển thị thẻ thông báo cho người chơi
       showRemoteDataCard(packInfo);
       toast(`Admin vừa gửi gói cấu hình mới (v${data.pack.version})!`, 'info', 5000);
       logEvent('success', `Nhận Data Pack v${data.pack.version} từ Server`);
@@ -1096,9 +1115,7 @@ function showRemoteDataCard(packInfo) {
   const card = $('remoteDataCard');
   const desc = $('remoteDataDesc');
   const toggle = $('remoteDataToggle');
-  
   if (!card) return;
-  
   card.style.display = 'block';
   desc.innerHTML = `Phiên bản: <b>v${packInfo.version}</b> | Trạng thái: ${packInfo.enabled ? '<span style="color:var(--green)">Đang bật</span>' : '<span style="color:var(--orange)">Đang tắt</span>'}`;
   toggle.checked = packInfo.enabled;
@@ -1107,24 +1124,18 @@ function showRemoteDataCard(packInfo) {
 function toggleRemotePack(enabled) {
   const game = AppState.currentGamePackage;
   const packInfo = Storage.getJSON('astra_payload_' + game, null);
-  
   if (!packInfo) return;
-
   packInfo.enabled = enabled;
   Storage.setJSON('astra_payload_' + game, packInfo);
   
   if (enabled) {
-    // ÁP DỤNG CẤU HÌNH TỪ ADMIN
     applyRemotePayload(packInfo.payload);
     toast('Đã BẬT gói cấu hình từ Admin', 'success');
     logEvent('info', `Kích hoạt Data Pack v${packInfo.version}`);
   } else {
-    // TẮT CẤU HÌNH (Có thể khôi phục mặc định nếu muốn, nhưng ở đây ta chỉ ngừng áp dụng)
     toast('Đã TẮT gói cấu hình từ Admin', 'info');
     logEvent('info', `Hủy kích hoạt Data Pack v${packInfo.version}`);
-    // Tùy chọn: renderModConfig() để reset lại các thông số về mặc định
   }
-  
   showRemoteDataCard(packInfo);
 }
 
@@ -1140,7 +1151,6 @@ function applyRemotePayload(payload) {
     renderModConfig();
   }
 }
-/* ================================================================= */
 
 /* ============ MOD CONFIG ============ */
 function renderModConfig() {
@@ -1875,6 +1885,129 @@ if (urlParams.get('resetpin') === '1') {
 
 localStorage.removeItem('astra_x_pin');
 logEvent('info', 'Khởi tạo v6.0 hoàn tất');
+
+/* ============ BỔ SUNG: HỆ THỐNG TRỢ LÝ AI & GIỌNG NÓI ============ */
+let isAIOpen = false;
+
+function openAIAssistant() {
+  document.getElementById('aiOverlay').classList.add('show');
+  isAIOpen = true;
+  playSound('click');
+}
+
+function closeAIAssistant() {
+  document.getElementById('aiOverlay').classList.remove('show');
+  isAIOpen = false;
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+async function sendAIMessage() {
+  const input = document.getElementById('aiInputText');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  appendAIChat('Bạn', msg, 'user');
+  input.value = '';
+
+  const loadingId = 'ai-loading-' + Date.now();
+  appendAIChat('AI', 'Đang suy nghĩ...', 'bot', loadingId);
+
+  try {
+    const context = `Đang chọn game ${AppState.currentGameName} (${AppState.currentGamePackage}). Gói: ${AppState.userPlan}.`;
+    
+    const res = await fetch(`${SERVER_URL}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: Storage.get(K.key, ''),
+        message: msg,
+        context: context
+      })
+    });
+
+    const data = await res.json();
+    document.getElementById(loadingId).remove();
+
+    if (!data.ok) {
+      appendAIChat('AI', 'Lỗi: ' + data.msg, 'bot');
+      return;
+    }
+
+    appendAIChat('AI', data.reply, 'bot');
+    speakText(data.reply);
+
+    if (data.action && data.action.type === 'TOGGLE_MOD') {
+      toast(`AI tự động ${data.action.enabled ? 'BẬT' : 'TẮT'} mod ${data.action.modId}`, 'info');
+      toggleMod(data.action.modId, data.action.enabled);
+    }
+
+  } catch (err) {
+    if (document.getElementById(loadingId)) document.getElementById(loadingId).remove();
+    appendAIChat('AI', 'Mất kết nối đến máy chủ AI.', 'bot');
+  }
+}
+
+function appendAIChat(sender, text, type, id = '') {
+  const box = document.getElementById('aiChatBox');
+  const bubble = document.createElement('div');
+  if (id) bubble.id = id;
+  bubble.className = type === 'user' ? 'ai-msg-user' : 'ai-msg-bot';
+  bubble.innerText = text;
+  box.appendChild(bubble);
+  box.scrollTop = box.scrollHeight;
+}
+
+function speakText(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'vi-VN';
+  utterance.rate = 1.1;
+  utterance.pitch = 1.0;
+  
+  const voices = window.speechSynthesis.getVoices();
+  const viVoice = voices.find(v => v.lang.includes('vi'));
+  if (viVoice) utterance.voice = viVoice;
+
+  window.speechSynthesis.speak(utterance);
+}
+
+function startVoiceRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    toast('Thiết bị của bạn không hỗ trợ nhận diện giọng nói.', 'warn');
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'vi-VN';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  const micBtn = document.getElementById('aiMicBtn');
+  micBtn.style.background = 'var(--green)';
+  
+  recognition.start();
+
+  recognition.onresult = (event) => {
+    const speechResult = event.results[0][0].transcript;
+    document.getElementById('aiInputText').value = speechResult;
+    micBtn.style.background = 'var(--red)';
+    sendAIMessage();
+  };
+
+  recognition.onspeechend = () => {
+    recognition.stop();
+    micBtn.style.background = 'var(--red)';
+  };
+
+  recognition.onerror = (event) => {
+    toast('Lỗi mic: ' + event.error, 'error');
+    micBtn.style.background = 'var(--red)';
+  };
+}
+/* =============================================================== */
 </script>
 </body>
 </html>
