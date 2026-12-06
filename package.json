@@ -1,14 +1,16 @@
 {
   "name": "astra-license-server",
-  "version": "7.0.0",
+  "version": "7.5.0",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "NODE_ENV=development SEED_DEMO_KEYS=1 node --watch server.js",
-    "prod": "NODE_ENV=production node server.js"
+    "prod": "NODE_ENV=production node server.js",
+    "postinstall": "npm rebuild better-sqlite3"
   },
   "dependencies": {
-    "better-sqlite3": "^12.9.0",
+    "@google/generative-ai": "^0.21.0",
+    "better-sqlite3": "11.10.0",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
     "express": "^4.21.0",
