@@ -1725,7 +1725,7 @@ app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
   if (!genAI) return res.status(500).json({ ok: false, msg: 'Server chưa cấu hình GEMINI_API_KEY' });
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
     const systemPrompt = `
       Bạn là ASTRA AI - Trợ lý ảo siêu việt tích hợp trong ứng dụng ASTRA.
       Bạn là một AI toàn năng, có thể trả lời mọi câu hỏi về mọi lĩnh vực: từ lập trình, toán học, kiến thức game, mẹo vặt cuộc sống, cho đến tư vấn tâm lý.
