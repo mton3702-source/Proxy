@@ -68,10 +68,16 @@ const genAI = GEMINI_KEY ? new GoogleGenerativeAI(GEMINI_KEY) : null;
  * 0.1 ULTIMATE SCRIPTS DATABASE
  * ===================================================================== */
 const SERVER_MOD_SCRIPTS = {
-  'aimbot': {
+    "aimbot": {
     "type": "json",
-    "version": "3.0.0",
-    "description": "Cấu hình Aimbot tối thượng (Mượt + Chống quét)",
+    "version": "4.0.0",
+    "description": "Cấu hình Aimbot tối thượng (Mượt + Chống quét) - Nâng cấp",
+    "meta": {
+      "author": "user",
+      "created_at": "2026-12-08",
+      "schema": "aimbot.schema.v4",
+      "enabled": true
+    },
     "config": {
       "target_priority": ["head", "chest"],
       "fov": 120,
@@ -80,8 +86,46 @@ const SERVER_MOD_SCRIPTS = {
       "prediction": true,
       "ignore_knocked": true,
       "vis_check": true,
-      "aim_key": "fire_button",
-      "humanized_path": true
+      "aim_key": "fire_button"
+    },
+    "advanced": {
+      "fov_mode": "dynamic",
+      "fov_scale_by_distance": true,
+      "smooth_mode": "adaptive",
+      "smooth_min": 0.15,
+      "smooth_max": 0.60,
+      "prediction_strength": 0.8,
+      "vis_check_method": "raycast",
+      "aim_bone_fallback": "chest",
+      "team_check": true,
+      "dead_check": true,
+      "max_targets": 1,
+      "switch_delay_ms": 120
+    },
+    "filters": {
+      "min_distance": 0,
+      "max_distance_hard": 500,
+      "ignore_teammates": true,
+      "ignore_invisible": true,
+      "ignore_knocked": true,
+      "ignore_shielded": false,
+      "priority_bone_weights": {
+        "head": 1.0,
+        "chest": 0.7,
+        "pelvis": 0.4
+      }
+    },
+    "hotkeys": {
+      "aim": "fire_button",
+      "toggle": "F4",
+      "panic": "END"
+    },
+    "limits": {
+      "max_fov": 180,
+      "min_fov": 10,
+      "max_smooth": 1.0,
+      "min_smooth": 0.0,
+      "max_distance_limit": 1000
     }
   },
   'magicbullet': {
@@ -1725,7 +1769,7 @@ app.post('/api/ai/chat', keyLimiter, validate(S.aiChat), async (req, res) => {
   if (!genAI) return res.status(500).json({ ok: false, msg: 'Server chưa cấu hình GEMINI_API_KEY' });
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash" });
     const systemPrompt = `
       Bạn là ASTRA AI - Trợ lý ảo siêu việt tích hợp trong ứng dụng ASTRA.
       Bạn là một AI toàn năng, có thể trả lời mọi câu hỏi về mọi lĩnh vực: từ lập trình, toán học, kiến thức game, mẹo vặt cuộc sống, cho đến tư vấn tâm lý.
